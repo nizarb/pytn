@@ -94,3 +94,8 @@ def test_package_link_failures(anon, path, status):
 def test_public_pages(anon):
     for path in ("/", "/healthz", "/api/docs", "/api/openapi.json"):
         assert anon.get(path).status_code == 200
+
+
+def test_head_for_uptime_monitors(anon):
+    assert anon.head("/healthz").status_code == 200
+    assert anon.head("/").status_code == 200

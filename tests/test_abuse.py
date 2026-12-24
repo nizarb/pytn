@@ -136,3 +136,43 @@ def test_client_key():
 
     assert key("2001:db8::1") == key("2001:db8::ffff") != key("2001:db8:0:1::1")
     assert key("::ffff:192.0.2.1") == key("192.0.2.1") == "192.0.2.1"
+
+
+def test_allow_list(store):
+    store.replace_blocklist("feed", {"good.example", "bad.host.example", "x.tld.example"})
+    store.allow_domain("good.example")
+    store.allow_domain("host.example")
+    assert not store.is_blocked("good.example")
+    assert not store.is_blocked("www.good.example")
+    assert not store.is_blocked("host.example")
+    # The most specific entry wins.
+    assert store.is_blocked("bad.host.example")
+    store.block_domain("evil.good.example")
+    assert store.is_blocked("evil.good.example")
+    store.replace_blocklist("feed", {"good.example"})
+    assert not store.is_blocked("good.example")
+    # The latest decision made by hand replaces the earlier one.
+    store.block_domain("good.example")
+    assert store.is_blocked("good.example")
+    store.allow_domain("good.example")
+    assert not store.is_blocked("good.example")
+    assert store.disallow_domain("good.example")
+    assert store.is_blocked("good.example")
+
+
+def test_allow_cli(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("SHORTPY_DB", str(tmp_path / "cli.db"))
+    feed = tmp_path / "feed.txt"
+    feed.write_text("good.example\n")
+    assert main(["blocklist", "import", str(feed), "--source", "feed"]) == 0
+    assert main(["blocklist", "remove", "good.example"]) == 1
+    assert "use 'allow'" in capsys.readouterr().err
+    assert main(["blocklist", "allow", "good.example"]) == 0
+    main(["blocklist", "list"])
+    assert capsys.readouterr().out == "# feed: 1 domains\n# allowed: good.example\n"
+    assert main(["blocklist", "disallow", "good.example"]) == 0
+    assert main(["blocklist", "disallow", "good.example"]) == 1
+    assert main(["blocklist", "add", "parent.example"]) == 0
+    assert main(["blocklist", "allow", "parent.example"]) == 0
+    assert main(["blocklist", "add", "parent.example"]) == 0
+    assert main(["blocklist", "allow", "sub.parent.example"]) == 0

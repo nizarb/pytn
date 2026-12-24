@@ -79,6 +79,8 @@ MIGRATIONS: list[list[str]] = [
         "DROP TABLE old_tokens",
         "CREATE UNIQUE INDEX tokens_name ON tokens (ifnull(account_id, 0), name)",
     ],
+    # Exceptions to imported blocklists.
+    ["CREATE TABLE allowed_domains (domain TEXT PRIMARY KEY)"],
 ]
 
 
@@ -229,27 +231,69 @@ class Store:
             )
 
     def is_blocked(self, host: str) -> bool:
-        """Whether a host, or any domain above it, is on the blocklist."""
+        """Whether a host, or a domain above it, is blocked.
+
+        The most specific entry wins. For the same domain, an allowed domain
+        beats an imported list, and a domain blocked by hand beats both.
+        """
         labels = host.split(".")
         names = [".".join(labels[i:]) for i in range(len(labels))]
         marks = ",".join("?" * len(names))
         with self._connect() as db:
-            return (
-                db.execute(
-                    f"SELECT 1 FROM blocked_domains WHERE domain IN ({marks}) LIMIT 1", names
-                ).fetchone()
-                is not None
-            )
+            blocked = db.execute(
+                f"SELECT domain, source FROM blocked_domains WHERE domain IN ({marks})", names
+            ).fetchall()
+            if not blocked:
+                return False
+            allowed = {
+                row["domain"]
+                for row in db.execute(
+                    f"SELECT domain FROM allowed_domains WHERE domain IN ({marks})", names
+                )
+            }
+        manual = {row["domain"] for row in blocked if row["source"] == "manual"}
+        listed = {row["domain"] for row in blocked}
+        for name in names:
+            if name in manual:
+                return True
+            if name in allowed:
+                return False
+            if name in listed:
+                return True
+        return False
 
     def block_domain(self, domain: str) -> None:
-        with self._connect() as db:
+        with self._connect(write=True) as db:
+            db.execute("DELETE FROM allowed_domains WHERE domain = ?", (domain,))
             db.execute("INSERT OR IGNORE INTO blocked_domains VALUES (?, 'manual')", (domain,))
 
     def unblock_domain(self, domain: str) -> bool:
+        """Undo block_domain. Imported entries stay, since the next import would restore them."""
         with self._connect() as db:
             return (
-                db.execute("DELETE FROM blocked_domains WHERE domain = ?", (domain,)).rowcount > 0
+                db.execute(
+                    "DELETE FROM blocked_domains WHERE domain = ? AND source = 'manual'", (domain,)
+                ).rowcount
+                > 0
             )
+
+    def allow_domain(self, domain: str) -> None:
+        with self._connect(write=True) as db:
+            db.execute(
+                "DELETE FROM blocked_domains WHERE domain = ? AND source = 'manual'", (domain,)
+            )
+            db.execute("INSERT OR IGNORE INTO allowed_domains VALUES (?)", (domain,))
+
+    def disallow_domain(self, domain: str) -> bool:
+        with self._connect() as db:
+            return (
+                db.execute("DELETE FROM allowed_domains WHERE domain = ?", (domain,)).rowcount > 0
+            )
+
+    def list_allowed(self) -> list[str]:
+        with self._connect() as db:
+            rows = db.execute("SELECT domain FROM allowed_domains ORDER BY domain").fetchall()
+        return [row["domain"] for row in rows]
 
     def replace_blocklist(self, source: str, domains: set[str]) -> None:
         """Replace everything previously imported from `source`."""

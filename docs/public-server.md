@@ -23,9 +23,13 @@ Set a limit to `0` to turn it off.
 ```bash
 shortpy-server blocklist add evil.example        # includes subdomains
 shortpy-server blocklist import feed.txt --source feed-name
+shortpy-server blocklist allow good.example      # overrides imported lists
 shortpy-server blocklist list
 shortpy-server link disable SLUG
 ```
+
+The most specific entry wins, so allowing `good.example` doesn't unblock `bad.good.example` if a
+list names it. Allowed domains stay allowed when a list is imported again.
 
 Blocking a domain also stops existing links to it. An import accepts one domain per line, in plain
 or hosts-file format, and replaces the previous import with the same `--source`. No blocklist is

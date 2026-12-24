@@ -36,10 +36,15 @@ def main(argv: list[str] | None = None) -> int:
 
     blocklist = commands.add_parser("blocklist", help="manage blocked destinations")
     actions = blocklist.add_subparsers(dest="action", required=True)
-    for action in ("add", "remove"):
-        command = actions.add_parser(action, help=f"{action} a domain and its subdomains")
+    for action, text in (
+        ("add", "block a domain and its subdomains"),
+        ("remove", "undo add"),
+        ("allow", "never block a domain because of an imported list"),
+        ("disallow", "undo allow"),
+    ):
+        command = actions.add_parser(action, help=text)
         command.add_argument("domain")
-    actions.add_parser("list", help="list blocked domains")
+    actions.add_parser("list", help="list blocked and allowed domains")
     load = actions.add_parser("import", help="load a file with one domain per line")
     load.add_argument("file", help="file to read, or - for standard input")
     load.add_argument("--source", required=True, help="list name; replaces its last import")
@@ -97,6 +102,8 @@ def run_blocklist(args: argparse.Namespace, store: Store) -> int:
             print(domain)
         for source, total in imported.items():
             print(f"# {source}: {total} domains")
+        for domain in store.list_allowed():
+            print(f"# allowed: {domain}")
         return 0
     if args.action == "import":
         if args.source == "manual":
@@ -118,6 +125,12 @@ def run_blocklist(args: argparse.Namespace, store: Store) -> int:
         return fail(str(exc))
     if args.action == "add":
         store.block_domain(domain)
+    elif args.action == "allow":
+        store.allow_domain(domain)
+    elif args.action == "disallow":
+        if not store.disallow_domain(domain):
+            return fail(f"'{domain}' is not on the allow list")
     elif not store.unblock_domain(domain):
-        return fail(f"'{domain}' is not blocked")
+        hint = ", but an imported list blocks it: use 'allow'" if store.is_blocked(domain) else ""
+        return fail(f"'{domain}' was not blocked by hand{hint}")
     return 0

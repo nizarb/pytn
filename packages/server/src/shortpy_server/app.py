@@ -152,7 +152,9 @@ def create_app(
     def present(link: dict) -> dict:
         return {**link, "short_url": f"{settings.base_url}/{link['slug']}"}
 
-    @app.get("/", response_class=HTMLResponse, include_in_schema=False)
+    @app.api_route(
+        "/", methods=["GET", "HEAD"], response_class=HTMLResponse, include_in_schema=False
+    )
     def home(request: Request) -> Response:
         return TEMPLATES.TemplateResponse(
             request,
@@ -160,7 +162,7 @@ def create_app(
             {"accounts": settings.accounts_enabled, "abuse_contact": settings.abuse_contact},
         )
 
-    @app.get("/healthz", include_in_schema=False)
+    @app.api_route("/healthz", methods=["GET", "HEAD"], include_in_schema=False)
     def healthz() -> dict:
         return {"status": "ok"}
 
