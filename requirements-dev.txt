@@ -1,0 +1,4 @@
+-e ./packages/server
+-e ./packages/client
+pytest>=8
+ruff>=0.8
