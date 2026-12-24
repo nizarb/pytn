@@ -2,12 +2,14 @@
 
 import argparse
 import sys
+from pathlib import Path
 
 import uvicorn
 
 from . import __version__
 from .config import Settings
 from .store import Conflict, Store
+from .validation import parse_domain, parse_domain_list
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -28,22 +30,94 @@ def main(argv: list[str] | None = None) -> int:
     revoke = actions.add_parser("revoke", help="revoke a token")
     revoke.add_argument("name")
 
+    link = commands.add_parser("link", help="disable or re-enable a link")
+    link.add_argument("action", choices=("disable", "enable"))
+    link.add_argument("slug")
+
+    blocklist = commands.add_parser("blocklist", help="manage blocked destinations")
+    actions = blocklist.add_subparsers(dest="action", required=True)
+    for action in ("add", "remove"):
+        command = actions.add_parser(action, help=f"{action} a domain and its subdomains")
+        command.add_argument("domain")
+    actions.add_parser("list", help="list blocked domains")
+    load = actions.add_parser("import", help="load a file with one domain per line")
+    load.add_argument("file", help="file to read, or - for standard input")
+    load.add_argument("--source", required=True, help="list name; replaces its last import")
+
+    account = commands.add_parser("account", help="manage hosted accounts")
+    actions = account.add_subparsers(dest="action", required=True)
+    actions.add_parser("list", help="list accounts")
+    for action in ("suspend", "unsuspend"):
+        command = actions.add_parser(action, help=f"{action} an account and its links")
+        command.add_argument("login", help="GitHub username")
+
     args = parser.parse_args(argv)
     if args.command == "serve":
         uvicorn.run("shortpy_server.app:create_app", factory=True, host=args.host, port=args.port)
         return 0
 
     store = Store(Settings.from_env().db_path)
+    if args.command == "link":
+        if not store.set_disabled(args.slug, args.action == "disable"):
+            return fail(f"no link named '{args.slug}'")
+        return 0
+    if args.command == "account":
+        if args.action == "list":
+            for item in store.list_accounts():
+                plan = "pro" if item["paid"] else "free"
+                state = "suspended" if item["suspended"] else "active"
+                print(f"{item['login']}\t{plan}\t{state}\t{item['links']} links")
+        elif not store.set_suspended(args.login, args.action == "suspend"):
+            return fail(f"no account named '{args.login}'")
+        return 0
+    if args.command == "blocklist":
+        return run_blocklist(args, store)
     if args.action == "create":
         try:
             print(store.create_token(args.name, args.scope))
         except Conflict:
-            print(f"error: a token named '{args.name}' already exists", file=sys.stderr)
-            return 1
+            return fail(f"a token named '{args.name}' already exists")
     elif args.action == "list":
         for item in store.list_tokens():
             print(f"{item['name']}\t{item['scope']}\t{item['created_at']}")
     elif not store.revoke_token(args.name):
-        print(f"error: no token named '{args.name}'", file=sys.stderr)
-        return 1
+        return fail(f"no token named '{args.name}'")
+    return 0
+
+
+def fail(message: str) -> int:
+    print(f"error: {message}", file=sys.stderr)
+    return 1
+
+
+def run_blocklist(args: argparse.Namespace, store: Store) -> int:
+    if args.action == "list":
+        manual, imported = store.blocklist_summary()
+        for domain in manual:
+            print(domain)
+        for source, total in imported.items():
+            print(f"# {source}: {total} domains")
+        return 0
+    if args.action == "import":
+        if args.source == "manual":
+            return fail("'manual' is reserved for domains added by hand")
+        try:
+            text = sys.stdin.read() if args.file == "-" else Path(args.file).read_text("utf-8")
+        except (OSError, UnicodeDecodeError) as exc:
+            return fail(f"could not read {args.file}: {exc}")
+        domains = parse_domain_list(text)
+        if not domains:
+            # Most likely a failed download, so keep the last good import.
+            return fail("no domains found, blocklist not changed")
+        store.replace_blocklist(args.source, domains)
+        print(f"{args.source}: {len(domains)} domains")
+        return 0
+    try:
+        domain = parse_domain(args.domain)
+    except ValueError as exc:
+        return fail(str(exc))
+    if args.action == "add":
+        store.block_domain(domain)
+    elif not store.unblock_domain(domain):
+        return fail(f"'{domain}' is not blocked")
     return 0

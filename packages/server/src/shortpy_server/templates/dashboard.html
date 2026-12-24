@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}Your links - shortpy{% endblock %}
+{% block body %}
+<header>
+<h1>Your links</h1>
+<form method="post" action="/app/logout">{{ account.login }} <button>Sign out</button></form>
+</header>
+{% if error %}<p class="box error" role="alert">{{ error }}</p>{% endif %}
+{% if notice %}<p class="box" role="status">{{ notice }}</p>{% endif %}
+{% if new_token %}
+<p class="box" role="status">Copy your new token now. It won't be shown again:<br><code>{{ new_token }}</code></p>
+{% endif %}
+
+<form method="post" action="/app/links">
+<label>URL <input name="url" type="url" required size="36"></label>
+<label>Slug <input name="slug" placeholder="random" size="12"></label>
+<button>Shorten</button>
+</form>
+
+{% if links %}
+<table>
+<tr><th>Short link</th><th>Destination</th><th>Clicks</th><th></th></tr>
+{% for link in links %}
+<tr>
+<td><a href="{{ base_url }}/{{ link.slug }}">{{ link.slug }}</a>{% if link.disabled %} (disabled){% endif %}</td>
+<td>{{ link.url }}</td>
+<td>{{ link.clicks }}</td>
+<td><form method="post" action="/app/links/delete"><input type="hidden" name="slug" value="{{ link.slug }}"><button aria-label="Delete {{ link.slug }}">Delete</button></form></td>
+</tr>
+{% endfor %}
+</table>
+{% else %}<p>No links yet.</p>{% endif %}
+<p>
+{% if previous is not none %}<a href="/app?offset={{ previous }}">Newer</a>{% endif %}
+{% if next %}<a href="/app?offset={{ next }}">Older</a>{% endif %}
+</p>
+
+<h2>Plan</h2>
+<p>{{ plan.name }}: {{ link_count }} of {{ plan.max_links }} links used,
+{{ plan.api_per_minute }} API requests per minute.</p>
+{% if billing %}
+{% if plan.name == "Free" %}<p><a href="/app/upgrade">Upgrade to Pro</a></p>
+{% else %}<p><a href="{{ portal_url }}">Manage or cancel your subscription</a></p>{% endif %}
+{% endif %}
+
+<h2>API tokens</h2>
+{% if tokens %}
+<table>
+<tr><th>Name</th><th>Access</th><th></th></tr>
+{% for token in tokens %}
+<tr>
+<td>{{ token.name }}</td><td>{{ token.scope }}</td>
+<td><form method="post" action="/app/tokens/delete"><input type="hidden" name="name" value="{{ token.name }}"><button aria-label="Revoke {{ token.name }}">Revoke</button></form></td>
+</tr>
+{% endfor %}
+</table>
+{% endif %}
+<form method="post" action="/app/tokens">
+<label>Name <input name="name" required maxlength="100"></label>
+<label>Access <select name="scope"><option value="write">read and write</option><option value="read">read only</option></select></label>
+<button>Create token</button>
+</form>
+
+<h2>Delete account</h2>
+<form method="post" action="/app/delete-account">
+<p>This permanently deletes your links and tokens. Your short links will stop working.</p>
+<label>Type <strong>{{ account.login }}</strong> to confirm <input name="confirm" required autocomplete="off"></label>
+<button>Delete account</button>
+</form>
+{% endblock %}

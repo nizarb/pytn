@@ -1,0 +1,289 @@
+"""The dashboard for hosted accounts: GitHub sign-in, links, tokens and billing."""
+
+import hmac
+import json
+import logging
+import secrets
+from collections.abc import Callable
+from typing import Annotated
+from urllib.parse import urlencode, urlsplit
+
+import httpx
+from fastapi import APIRouter, Cookie, Depends, Form, HTTPException, Query, Request, Response
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import RedirectResponse
+from fastapi.templating import Jinja2Templates
+
+from . import __version__
+from .billing import parse_event, verify_signature
+from .config import Settings
+from .store import SESSION_DAYS, Conflict, QuotaExceeded, Store
+from .validation import check_slug
+
+log = logging.getLogger("uvicorn.error")
+PAGE_SIZE = 100
+SESSION_COOKIE = "shortpy_session"
+STATE_COOKIE = "shortpy_state"
+HEADERS = {
+    "Cache-Control": "no-store",
+    "Referrer-Policy": "same-origin",
+    "X-Content-Type-Options": "nosniff",
+}
+CSP = (
+    "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; "
+    "base-uri 'none'; frame-ancestors 'none'"
+)
+# Paddle's checkout loads its own scripts and frames.
+CHECKOUT_CSP = "base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
+
+
+
+
+def create_router(
+    settings: Settings,
+    store: Store,
+    templates: Jinja2Templates,
+    check_destination: Callable[[str], str],
+    limit: Callable[[Request], None],
+    http: httpx.Client | None = None,
+) -> APIRouter:
+    http = http or httpx.Client(
+        timeout=10, headers={"User-Agent": f"shortpy-server/{__version__}"}
+    )
+    base = urlsplit(settings.base_url)
+    origin = f"{base.scheme}://{base.netloc}"
+    secure = base.scheme == "https"
+    callback_url = f"{settings.base_url}/app/callback"
+
+    def check_origin(request: Request) -> None:
+        if request.method == "POST" and request.headers.get("origin") != origin:
+            raise HTTPException(403, "this form was sent from another site")
+
+    router = APIRouter(include_in_schema=False)
+    pages = APIRouter(prefix="/app", dependencies=[Depends(limit), Depends(check_origin)])
+
+    def current_account(
+        session: Annotated[str | None, Cookie(alias=SESSION_COOKIE)] = None,
+    ) -> dict:
+        account = store.session_account(session) if session else None
+        if account is None:
+            raise HTTPException(303, headers={"Location": "/app"})
+        if account["suspended"]:
+            raise HTTPException(403, "this account is suspended")
+        return account
+
+    Account = Annotated[dict, Depends(current_account)]
+
+    def set_cookie(response: Response, name: str, value: str, max_age: int) -> None:
+        response.set_cookie(
+            name, value, max_age=max_age, path="/app", secure=secure, httponly=True, samesite="lax"
+        )
+
+    def back() -> RedirectResponse:
+        return RedirectResponse("/app", status_code=303, headers=HEADERS)
+
+    def dashboard(
+        request: Request, account: dict, status: int = 200, offset: int = 0, **extra: object
+    ) -> Response:
+        links = store.list_links(PAGE_SIZE + 1, offset, account["id"])
+        context = {
+            "account": account,
+            "plan": store.plan_of(account["id"]),
+            "links": links[:PAGE_SIZE],
+            "link_count": store.count_links(account["id"]),
+            "tokens": store.list_tokens(account["id"]),
+            "base_url": settings.base_url,
+            "billing": settings.billing_enabled,
+            "portal_url": settings.paddle_portal_url,
+            "previous": max(offset - PAGE_SIZE, 0) if offset else None,
+            "next": offset + PAGE_SIZE if len(links) > PAGE_SIZE else None,
+            **extra,
+        }
+        return templates.TemplateResponse(
+            request,
+            "dashboard.html",
+            context,
+            status_code=status,
+            headers={**HEADERS, "Content-Security-Policy": CSP},
+        )
+
+    @pages.get("")
+    def home(
+        request: Request,
+        session: Annotated[str | None, Cookie(alias=SESSION_COOKIE)] = None,
+        offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
+        upgraded: bool = False,
+    ) -> Response:
+        if not session or store.session_account(session) is None:
+            return templates.TemplateResponse(
+                request, "login.html", headers={**HEADERS, "Content-Security-Policy": CSP}
+            )
+        notice = "Payment received. Your plan updates within a minute." if upgraded else None
+        return dashboard(request, current_account(session), offset=offset, notice=notice)
+
+    @pages.get("/login")
+    def login() -> Response:
+        state = secrets.token_urlsafe(32)
+        query = {
+            "client_id": settings.github_client_id,
+            "redirect_uri": callback_url,
+            "state": state,
+        }
+        response = RedirectResponse(
+            "https://github.com/login/oauth/authorize?" + urlencode(query),
+            status_code=303,
+            headers=HEADERS,
+        )
+        set_cookie(response, STATE_COOKIE, state, 600)
+        return response
+
+    @pages.get("/callback")
+    def callback(
+        code: str = "",
+        state: str = "",
+        expected: Annotated[str | None, Cookie(alias=STATE_COOKIE)] = None,
+    ) -> Response:
+        if not expected or not hmac.compare_digest(state.encode(), expected.encode()):
+            raise HTTPException(400, "sign-in expired, please try again")
+        if not code:  # The person pressed Cancel on GitHub.
+            return back()
+        try:
+            github_id, name = fetch_github_user(code)
+        except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
+            log.warning("GitHub sign-in failed: %s", type(exc).__name__)
+            raise HTTPException(502, "GitHub sign-in failed, please try again") from exc
+        response = back()
+        session = store.create_session(store.upsert_account(github_id, name))
+        set_cookie(response, SESSION_COOKIE, session, SESSION_DAYS * 86400)
+        response.delete_cookie(STATE_COOKIE, path="/app")
+        return response
+
+    def fetch_github_user(code: str) -> tuple[int, str]:
+        token = http.post(
+            "https://github.com/login/oauth/access_token",
+            headers={"Accept": "application/json"},
+            data={
+                "client_id": settings.github_client_id,
+                "client_secret": settings.github_client_secret,
+                "code": code,
+                "redirect_uri": callback_url,
+            },
+        )
+        token.raise_for_status()
+        user = http.get(
+            "https://api.github.com/user",
+            headers={"Authorization": f"Bearer {token.json()['access_token']}"},
+        )
+        user.raise_for_status()
+        data = user.json()
+        return int(data["id"]), str(data["login"])
+
+    @pages.post("/logout")
+    def logout(session: Annotated[str | None, Cookie(alias=SESSION_COOKIE)] = None) -> Response:
+        if session:
+            store.delete_session(session)
+        response = back()
+        response.delete_cookie(SESSION_COOKIE, path="/app")
+        return response
+
+    @pages.post("/links")
+    def create_link(
+        request: Request,
+        account: Account,
+        url: Annotated[str, Form()] = "",
+        slug: Annotated[str, Form()] = "",
+    ) -> Response:
+        try:
+            check_destination(url.strip())
+            slug = check_slug(slug.strip()) if slug.strip() else ""
+            store.create_link(url.strip(), slug or None, account["id"])
+        except Conflict:
+            return dashboard(request, account, 409, error=f"'{slug}' is already in use")
+        except (ValueError, QuotaExceeded) as exc:
+            return dashboard(request, account, 422, error=str(exc))
+        return back()
+
+    @pages.post("/links/delete")
+    def delete_link(
+        request: Request, account: Account, slug: Annotated[str, Form()] = ""
+    ) -> Response:
+        try:
+            store.delete_link(slug, account["id"])
+        except Conflict:
+            return dashboard(request, account, 409, error=f"'{slug}' was disabled by the admin")
+        return back()
+
+    @pages.post("/tokens")
+    def create_token(
+        request: Request,
+        account: Account,
+        name: Annotated[str, Form(max_length=100)] = "",
+        scope: Annotated[str, Form(pattern="^(read|write)$")] = "write",
+    ) -> Response:
+        if not name.strip():
+            return dashboard(request, account, 422, error="give the token a name")
+        try:
+            token = store.create_token(name.strip(), scope, account["id"])
+        except Conflict:
+            return dashboard(request, account, 409, error="you already have a token with that name")
+        except QuotaExceeded as exc:
+            return dashboard(request, account, 422, error=str(exc))
+        return dashboard(request, account, new_token=token)
+
+    @pages.post("/tokens/delete")
+    def delete_token(account: Account, name: Annotated[str, Form()] = "") -> Response:
+        store.revoke_token(name, account["id"])
+        return back()
+
+    @pages.post("/delete-account")
+    def delete_account(
+        request: Request, account: Account, confirm: Annotated[str, Form()] = ""
+    ) -> Response:
+        if confirm.strip().lower() != account["login"].lower():
+            return dashboard(request, account, 422, error="type your GitHub username to confirm")
+        try:
+            store.delete_account(account["id"])
+        except Conflict:
+            return dashboard(request, account, 409, error="cancel your subscription first")
+        response = back()
+        response.delete_cookie(SESSION_COOKIE, path="/app")
+        return response
+
+    if settings.billing_enabled:
+
+        @pages.get("/upgrade")
+        def upgrade(request: Request, account: Account) -> Response:
+            if store.has_paid_subscription(account["id"]):
+                return back()
+            checkout = {
+                "sandbox": settings.paddle_client_token.startswith("test_"),
+                "token": settings.paddle_client_token,
+                "price": settings.paddle_price_id,
+                "account": str(account["id"]),
+                "success": f"{settings.base_url}/app?upgraded=true",
+            }
+            return templates.TemplateResponse(
+                request,
+                "upgrade.html",
+                {"checkout": checkout},
+                headers={**HEADERS, "Content-Security-Policy": CHECKOUT_CSP},
+            )
+
+        # Paddle calls this, so it has a signature check instead of the page checks.
+        @router.post("/app/webhooks/paddle")
+        async def paddle_webhook(request: Request) -> dict:
+            body = await request.body()
+            signature = request.headers.get("paddle-signature", "")
+            if not verify_signature(signature, body, settings.paddle_webhook_secret):
+                raise HTTPException(401, "invalid signature")
+            try:
+                event = parse_event(json.loads(body), settings.paddle_price_id)
+            except (ValueError, KeyError, TypeError, AttributeError) as exc:
+                log.error("Could not read a Paddle webhook: %r", exc)
+                raise HTTPException(422, "unexpected event format") from exc
+            if event and not await run_in_threadpool(store.record_subscription, event):
+                log.warning("No account for Paddle subscription %s", event.subscription_id)
+            return {"status": "ok"}
+
+    router.include_router(pages)
+    return router

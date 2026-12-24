@@ -12,5 +12,8 @@ license = "MIT"
 license-files = ["LICENSE"]
 dependencies = []
 
+[project.optional-dependencies]
+sync = ["pyyaml>=6"]
+
 [project.scripts]
 shortpy = "shortpy.cli:main"

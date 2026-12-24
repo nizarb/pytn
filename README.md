@@ -45,7 +45,8 @@ The token is shown once. API docs are at <http://localhost:8000/api/docs>.
 | `SHORTPY_DB` | `shortpy.db` | SQLite file (`/data/shortpy.db` in Docker) |
 | `SHORTPY_ADMIN_TOKEN` | none | Optional fixed token with write access |
 
-For a public server, put it behind a reverse proxy that handles HTTPS and rate limiting.
+Docker Compose also reads these from a `.env` file. For a public server, put it behind an HTTPS
+reverse proxy and read [Running a public server](docs/public-server.md).
 
 ## Create links
 
@@ -62,6 +63,40 @@ from shortpy import shorten
 
 print(shorten("https://example.com/a/long/path"))
 ```
+
+## Links as code
+
+Keep links in a YAML file:
+
+```yaml
+links:
+  docs: https://example.com/docs
+  chat: https://example.com/community
+```
+
+Sync them with `pip install 'shortpy[sync]'` and `shortpy sync links.yaml`, or on every push:
+
+```yaml
+name: Sync links
+on:
+  push:
+    branches: [main]
+    paths: [links.yaml]
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: nizarb/pytn@main
+        with:
+          server: https://links.example.com
+          token: ${{ secrets.SHORTPY_TOKEN }}
+```
+
+- A sync applies completely or not at all.
+- It only touches links from the same file. If a slug is used elsewhere, the sync stops.
+- Links removed from the file are kept until you set `prune: true` (or `--prune`).
+- `dry-run: true` (or `--dry-run`) shows the changes without making them.
 
 ## Development
 

@@ -49,6 +49,13 @@ class Client:
     def delete(self, slug: str) -> None:
         self._request("DELETE", self._path(slug))
 
+    def sync(
+        self, source: str, links: dict[str, str], prune: bool = False, dry_run: bool = False
+    ) -> dict:
+        """Make the links managed by `source` match `links`, all or nothing."""
+        body = {"source": source, "links": links, "prune": prune, "dry_run": dry_run}
+        return self._request("POST", "/api/sync", body)
+
     @staticmethod
     def _path(slug: str) -> str:
         return "/api/links/" + quote(slug, safe="")

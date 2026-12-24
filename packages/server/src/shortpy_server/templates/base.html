@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>{% block title %}shortpy{% endblock %}</title>
+<style>
+:root{color-scheme:light dark}
+body{font:16px/1.6 system-ui;max-width:52rem;margin:3rem auto;padding:0 1rem}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:.4rem .5rem .4rem 0;border-bottom:1px solid #8884}
+td{overflow-wrap:anywhere}
+form{margin:.5rem 0}td form{margin:0}
+input,select,button{font:inherit;padding:.3rem .5rem}
+header{display:flex;justify-content:space-between;align-items:center}
+.box{border:1px solid #8888;border-radius:6px;padding:.75rem 1rem;margin:1rem 0}
+.error{border-color:#d33}
+</style>
+{% block body %}{% endblock %}
+</html>

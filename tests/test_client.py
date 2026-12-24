@@ -49,3 +49,17 @@ def test_cli(server, monkeypatch, capsys):
 def test_unreachable():
     with pytest.raises(ShortpyError, match="could not use"):
         Client("http://127.0.0.1:1", timeout=1).list()
+
+
+def test_cli_sync(server, monkeypatch, capsys, tmp_path):
+    monkeypatch.setenv("SHORTPY_URL", server)
+    monkeypatch.setenv("SHORTPY_TOKEN", TOKEN)
+    path = tmp_path / "links.yaml"
+    path.write_text("links:\n  a: https://example.com\n")
+    assert main(["sync", str(path), "--dry-run"]) == 0
+    assert "would be created: a" in capsys.readouterr().out
+    assert main(["sync", str(path)]) == 0
+    assert "created: a" in capsys.readouterr().out
+    path.write_text("links:\n")
+    assert main(["sync", str(path), "--prune"]) == 0
+    assert "deleted: a" in capsys.readouterr().out

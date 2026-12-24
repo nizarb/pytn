@@ -19,6 +19,22 @@ jobs:
       - run: pip install -r requirements-dev.txt
       - run: ruff check .
       - run: pytest
+  action:
+    runs-on: ubuntu-latest
+    env:
+      SHORTPY_ADMIN_TOKEN: ci-only-token
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          pip install ./packages/server
+          shortpy-server serve &
+          curl --retry 20 --retry-delay 1 --retry-connrefused -fsS localhost:8000/healthz
+          printf 'links:\n  hello: https://example.com/\n' > links.yaml
+      - uses: ./
+        with:
+          server: http://localhost:8000
+          token: ci-only-token
+      - run: test "$(curl -s -o /dev/null -w '%{redirect_url}' localhost:8000/hello)" = https://example.com/
   docker:
     runs-on: ubuntu-latest
     steps:

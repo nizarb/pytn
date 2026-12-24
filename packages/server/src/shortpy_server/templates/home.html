@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>shortpy</h1>
+<p>Short links for developers.</p>
+<ul>
+<li><a href="/p/fastapi">/p/fastapi</a>: PyPI page</li>
+<li><a href="/p/fastapi/docs">/p/fastapi/docs</a>: documentation</li>
+<li><a href="/p/fastapi/source">/p/fastapi/source</a>: source code</li>
+</ul>
+{% if accounts %}<p><a href="/app">Sign in</a></p>{% endif %}
+<p><a href="/api/docs">API docs</a></p>
+{% if abuse_contact %}<p>Report abuse: {{ abuse_contact }}</p>{% endif %}
+{% endblock %}

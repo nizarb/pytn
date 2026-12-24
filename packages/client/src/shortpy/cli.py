@@ -3,6 +3,7 @@ import sys
 
 from . import __version__
 from .client import Client, ShortpyError
+from .linkfile import read_links
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -23,6 +24,11 @@ def main(argv: list[str] | None = None) -> int:
     listing.add_argument("--limit", type=int, default=100)
     delete = commands.add_parser("delete", help="delete a link")
     delete.add_argument("slug")
+    sync = commands.add_parser("sync", help="make the server match a YAML links file")
+    sync.add_argument("file")
+    sync.add_argument("--source", help="name that owns these links (default: the file path)")
+    sync.add_argument("--prune", action="store_true", help="delete links removed from the file")
+    sync.add_argument("--dry-run", action="store_true", help="show changes without making them")
 
     args = parser.parse_args(argv)
     client = Client(args.server)
@@ -34,9 +40,23 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "list":
             for link in client.list(args.limit):
                 print(f"{link['short_url']}\t{link['clicks']}\t{link['url']}")
+        elif args.command == "sync":
+            result = client.sync(
+                args.source or args.file, read_links(args.file), args.prune, args.dry_run
+            )
+            _print_sync(result, args.dry_run)
         else:
             client.delete(args.slug)
     except ShortpyError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
     return 0
+
+
+def _print_sync(result: dict, dry_run: bool) -> None:
+    for action in ("created", "updated", "deleted"):
+        for slug in result[action]:
+            print(f"{'would be ' if dry_run else ''}{action}: {slug}")
+    for slug in result["orphaned"]:
+        print(f"not in file, kept (use --prune to delete): {slug}")
+    print(f"unchanged: {len(result['unchanged'])}")

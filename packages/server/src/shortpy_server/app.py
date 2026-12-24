@@ -1,33 +1,35 @@
 """The HTTP API and redirects."""
 
 import hmac
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
+import httpx
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import BaseModel
+from fastapi.templating import Jinja2Templates
+from pydantic import BaseModel, Field
 
 from . import __version__
 from .config import Settings
 from .packages import LABELS, PackageNotFound, PackageResolver, PyPIUnavailable, pypi_url
-from .store import Conflict, Store
-from .validation import check_slug, check_url
+from .ratelimit import RateLimiter, client_key
+from .store import Conflict, QuotaExceeded, Store
+from .validation import check_slug, check_url, host_of
+from .web import create_router
 
-HOME = """<!doctype html>
-<html lang="en"><meta charset="utf-8">
-<meta name="viewport" content="width=device-width">
-<title>shortpy</title>
-<style>body{font:16px/1.6 system-ui;max-width:36rem;margin:4rem auto;padding:0 1rem}</style>
-<h1>shortpy</h1>
-<p>Short links for developers.</p>
-<ul>
-<li><a href="/p/fastapi">/p/fastapi</a>: PyPI page</li>
-<li><a href="/p/fastapi/docs">/p/fastapi/docs</a>: documentation</li>
-<li><a href="/p/fastapi/source">/p/fastapi/source</a>: source code</li>
-</ul>
-<p><a href="/api/docs">API docs</a></p>
-</html>"""
+TEMPLATES = Jinja2Templates(Path(__file__).parent / "templates")
+
+
+@dataclass(frozen=True)
+class Identity:
+    """Who is calling the API. An account_id of None is the server's operator."""
+
+    scope: str
+    account_id: int | None = None
 
 
 class LinkCreate(BaseModel):
@@ -46,6 +48,23 @@ class Link(BaseModel):
     created_at: str
     clicks: int
     last_clicked_at: str | None
+    source: str | None
+    disabled: bool
+
+
+class SyncRequest(BaseModel):
+    source: str = Field(min_length=1, max_length=200)
+    links: dict[str, str] = Field(max_length=5000)
+    prune: bool = False
+    dry_run: bool = False
+
+
+class SyncResult(BaseModel):
+    created: list[str]
+    updated: list[str]
+    unchanged: list[str]
+    deleted: list[str]
+    orphaned: list[str]
 
 
 def redirect(url: str) -> RedirectResponse:
@@ -54,11 +73,14 @@ def redirect(url: str) -> RedirectResponse:
 
 
 def create_app(
-    settings: Settings | None = None, resolver: PackageResolver | None = None
+    settings: Settings | None = None,
+    resolver: PackageResolver | None = None,
+    http: httpx.Client | None = None,
 ) -> FastAPI:
     settings = settings or Settings.from_env()
     store = Store(settings.db_path)
     resolver = resolver or PackageResolver()
+    limiter = RateLimiter()
     bearer = HTTPBearer(auto_error=False)
     app = FastAPI(
         title="shortpy",
@@ -68,33 +90,56 @@ def create_app(
         openapi_url="/api/openapi.json",
     )
 
-    def scope_of(
+    def limit(group: str, per_minute: int) -> Callable[[Request], None]:
+        def check(request: Request) -> None:
+            limiter.check(group, client_key(request), per_minute)
+
+        return check
+
+    # Listed before the token check, so guessing tokens is limited too.
+    limit_api = Depends(limit("api", settings.rate_api))
+    limit_redirects = [Depends(limit("redirects", settings.rate_redirects))]
+    limit_packages = [Depends(limit("packages", settings.rate_packages))]
+
+    def identify(
         credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
-    ) -> str:
+    ) -> Identity:
         token = credentials.credentials if credentials else ""
-        scope = None
         if token and settings.admin_token and hmac.compare_digest(
             token.encode(), settings.admin_token.encode()
         ):
-            scope = "write"
-        elif token:
-            scope = store.token_scope(token)
-        if scope is None:
+            return Identity("write")
+        found = store.find_token(token) if token else None
+        if found is None:
             raise HTTPException(
                 401, "missing or invalid token", headers={"WWW-Authenticate": "Bearer"}
             )
-        return scope
+        if found["suspended"]:
+            raise HTTPException(403, "this account is suspended")
+        account_id = found["account_id"]
+        if account_id is not None:
+            limiter.check("account", str(account_id), store.plan_of(account_id).api_per_minute)
+        return Identity(found["scope"], account_id)
 
-    def require_write(scope: Annotated[str, Depends(scope_of)]) -> None:
-        if scope != "write":
+    Reader = Annotated[Identity, Depends(identify)]
+
+    def require_write(identity: Reader) -> Identity:
+        if identity.scope != "write":
             raise HTTPException(403, "this token is read-only")
+        return identity
 
-    can_read = [Depends(scope_of)]
-    can_write = [Depends(require_write)]
+    Writer = Annotated[Identity, Depends(require_write)]
+    api = APIRouter(prefix="/api", dependencies=[limit_api])
+
+    def check_destination(url: str) -> str:
+        check_url(url, settings.base_url)
+        if store.is_blocked(host_of(url)):
+            raise ValueError("this destination is blocked")
+        return url
 
     def valid_url(url: str) -> str:
         try:
-            return check_url(url, settings.base_url)
+            return check_destination(url)
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
 
@@ -108,53 +153,113 @@ def create_app(
         return {**link, "short_url": f"{settings.base_url}/{link['slug']}"}
 
     @app.get("/", response_class=HTMLResponse, include_in_schema=False)
-    def home() -> str:
-        return HOME
+    def home(request: Request) -> Response:
+        return TEMPLATES.TemplateResponse(
+            request,
+            "home.html",
+            {"accounts": settings.accounts_enabled, "abuse_contact": settings.abuse_contact},
+        )
 
     @app.get("/healthz", include_in_schema=False)
     def healthz() -> dict:
         return {"status": "ok"}
 
-    @app.post("/api/links", status_code=201, response_model=Link, dependencies=can_write)
-    def create_link(body: LinkCreate) -> dict:
+    @api.post("/links", status_code=201, response_model=Link)
+    def create_link(body: LinkCreate, who: Writer) -> dict:
         slug = valid_slug(body.slug) if body.slug is not None else None
         try:
-            return present(store.create_link(valid_url(body.url), slug))
+            return present(store.create_link(valid_url(body.url), slug, who.account_id))
         except Conflict as exc:
             raise HTTPException(409, f"slug '{exc}' is already in use") from exc
+        except QuotaExceeded as exc:
+            raise HTTPException(403, str(exc)) from exc
 
-    @app.get("/api/links", response_model=list[Link], dependencies=can_read)
+    @api.get("/links", response_model=list[Link])
     def list_links(
+        who: Reader,
         limit: Annotated[int, Query(ge=1, le=500)] = 100,
         offset: Annotated[int, Query(ge=0)] = 0,
     ) -> list[dict]:
-        return [present(link) for link in store.list_links(limit, offset)]
+        return [present(link) for link in store.list_links(limit, offset, who.account_id)]
 
-    @app.get("/api/links/{slug}", response_model=Link, dependencies=can_read)
-    def get_link(slug: str) -> dict:
+    @api.get("/links/{slug}", response_model=Link)
+    def get_link(slug: str, who: Reader) -> dict:
         link = store.get_link(slug)
-        if link is None:
+        if link is None or link["account_id"] != who.account_id:
             raise HTTPException(404, "link not found")
         return present(link)
 
-    @app.put("/api/links/{slug}", response_model=Link, dependencies=can_write)
-    def put_link(slug: str, body: LinkUpdate) -> dict:
-        return present(store.put_link(valid_slug(slug), valid_url(body.url)))
+    @api.put("/links/{slug}", response_model=Link)
+    def put_link(slug: str, body: LinkUpdate, who: Writer) -> dict:
+        try:
+            link = store.put_link(valid_slug(slug), valid_url(body.url), who.account_id)
+        except Conflict as exc:
+            raise HTTPException(409, f"slug '{slug}' is already in use") from exc
+        except QuotaExceeded as exc:
+            raise HTTPException(403, str(exc)) from exc
+        return present(link)
 
-    @app.delete("/api/links/{slug}", status_code=204, dependencies=can_write)
-    def delete_link(slug: str) -> Response:
-        if not store.delete_link(slug):
+    @api.delete("/links/{slug}", status_code=204)
+    def delete_link(slug: str, who: Writer) -> Response:
+        try:
+            deleted = store.delete_link(slug, who.account_id)
+        except Conflict as exc:
+            raise HTTPException(409, "this link was disabled by the server admin") from exc
+        if not deleted:
             raise HTTPException(404, "link not found")
         return Response(status_code=204)
 
-    @app.api_route("/p/{name}", methods=["GET", "HEAD"], include_in_schema=False)
+    @api.post("/sync", response_model=SyncResult)
+    def sync(body: SyncRequest, who: Writer) -> dict:
+        problems = []
+        for slug, url in body.links.items():
+            try:
+                check_slug(slug)
+                check_destination(url)
+            except ValueError as exc:
+                problems.append(f"{slug}: {exc}")
+        if problems:
+            raise HTTPException(422, "; ".join(problems[:20]))
+        try:
+            return store.sync_links(
+                body.source, body.links, body.prune, body.dry_run, who.account_id
+            )
+        except Conflict as exc:
+            raise HTTPException(409, f"already in use outside '{body.source}': {exc}") from exc
+        except QuotaExceeded as exc:
+            raise HTTPException(403, str(exc)) from exc
+
+    app.include_router(api)
+    if settings.accounts_enabled:
+        app.include_router(
+            create_router(
+                settings,
+                store,
+                TEMPLATES,
+                check_destination,
+                limit("app", settings.rate_api),
+                http,
+            )
+        )
+
+    @app.api_route(
+        "/p/{name}",
+        methods=["GET", "HEAD"],
+        include_in_schema=False,
+        dependencies=limit_redirects,
+    )
     def package(name: str) -> RedirectResponse:
         try:
             return redirect(pypi_url(name))
         except PackageNotFound as exc:
             raise HTTPException(404, "not a valid package name") from exc
 
-    @app.api_route("/p/{name}/{target}", methods=["GET", "HEAD"], include_in_schema=False)
+    @app.api_route(
+        "/p/{name}/{target}",
+        methods=["GET", "HEAD"],
+        include_in_schema=False,
+        dependencies=limit_packages,
+    )
     def package_target(name: str, target: str) -> RedirectResponse:
         if target not in LABELS:
             raise HTTPException(404, f"unknown target, use one of: {', '.join(LABELS)}")
@@ -168,15 +273,24 @@ def create_app(
             raise HTTPException(404, f"this package does not list a {target} link on PyPI")
         try:
             # Package authors control these URLs, so check them like any other.
-            return redirect(check_url(url, settings.base_url))
+            return redirect(check_destination(url))
         except ValueError as exc:
             raise HTTPException(404, f"this package lists an unusable {target} link") from exc
 
-    @app.api_route("/{slug}", methods=["GET", "HEAD"], include_in_schema=False)
+    @app.api_route(
+        "/{slug}",
+        methods=["GET", "HEAD"],
+        include_in_schema=False,
+        dependencies=limit_redirects,
+    )
     def follow(slug: str, request: Request) -> RedirectResponse:
         link = store.get_link(slug)
         if link is None:
             raise HTTPException(404, "link not found")
+        # Checked on every visit, so blocking a domain also stops existing links.
+        if link["disabled"] or link["suspended"] or store.is_blocked(host_of(link["url"])):
+            contact = f" Contact: {settings.abuse_contact}" if settings.abuse_contact else ""
+            raise HTTPException(410, f"this link has been disabled.{contact}")
         if request.method == "GET":
             store.record_click(slug)
         return redirect(link["url"])
