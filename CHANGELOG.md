@@ -11,4 +11,4 @@ First release.
 - `pytn` command line and Python client (`pytn-cli`)
 - Links kept in a YAML file, synced from the command line or a GitHub Action
 - Domain blocklist, allow list, link disabling and rate limits
-- Optional accounts with GitHub sign-in and invites, and optional billing with Paddle
+- Optional accounts with GitHub or email sign-in and invites, and optional billing with Paddle

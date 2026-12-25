@@ -39,21 +39,27 @@ included, so choose a feed whose license fits your use and import it on a schedu
 
 ## Hosted accounts
 
-Off by default. Accounts let other people sign in with GitHub and manage their own links.
+Off by default. Accounts let other people sign in with GitHub, by email, or either, and manage their own links. Both need an `https://`
+`PYTN_BASE_URL`.
 
-1. Create a GitHub OAuth app with the callback URL `https://YOUR-DOMAIN/app/callback`.
-2. Set `PYTN_GITHUB_CLIENT_ID` and `PYTN_GITHUB_CLIENT_SECRET`, and an `https://`
-   `PYTN_BASE_URL`.
+**GitHub:** create an OAuth app with the callback URL `https://YOUR-DOMAIN/app/callback`, then set
+`PYTN_GITHUB_CLIENT_ID` and `PYTN_GITHUB_CLIENT_SECRET`.
 
-New accounts need an invite. Invite people by GitHub username, or set `PYTN_SIGNUPS=open` to let
+**Email:** people get a link that signs them in once, so there are no passwords. Set
+`PYTN_SMTP_HOST`, `PYTN_SMTP_USER`, `PYTN_SMTP_PASSWORD` and `PYTN_MAIL_FROM`. `PYTN_SMTP_PORT` is
+587 by default, and 465 also works. The connection is always encrypted.
+
+Signing in with GitHub and by email creates two separate accounts.
+
+New accounts need an invite. Invite people by GitHub username or email address, or set `PYTN_SIGNUPS=open` to let
 anyone sign up. Existing accounts can always sign in.
 
 The dashboard is at `/app`. Plan limits are in `packages/server/src/pytn_server/plans.py`.
 
 ```bash
-pytn-server account invite GITHUB_USERNAME
+pytn-server account invite USERNAME_OR_EMAIL
 pytn-server account list
-pytn-server account suspend GITHUB_USERNAME
+pytn-server account suspend USERNAME_OR_EMAIL
 ```
 
 Suspending an account also stops its links. Links made with operator tokens belong to the operator,

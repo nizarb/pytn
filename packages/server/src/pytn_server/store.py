@@ -13,6 +13,8 @@ from .plans import FREE, PRO, Plan
 # No 0/O or 1/l/I, so slugs survive being read aloud or copied by hand.
 ALPHABET = "23456789abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ"
 SESSION_DAYS = 30
+EMAIL_LINK_MINUTES = 15
+MAX_EMAIL_LINKS = 3
 
 # Applied in order. The database's user_version records how many have run,
 # so never edit a released entry: add a new one.
@@ -83,6 +85,33 @@ MIGRATIONS: list[list[str]] = [
     ["CREATE TABLE allowed_domains (domain TEXT PRIMARY KEY)"],
     # GitHub usernames, in lower case, that may create an account.
     ["CREATE TABLE invites (login TEXT PRIMARY KEY, created_at TEXT NOT NULL)"],
+    # Accounts that sign in by email have no GitHub ID, and their login is the address.
+    # GitHub usernames can't contain an @, so the two never clash.
+    [
+        "ALTER TABLE accounts RENAME TO old_accounts",
+        """CREATE TABLE accounts (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            github_id INTEGER UNIQUE,
+            email TEXT UNIQUE,
+            login TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            suspended INTEGER NOT NULL DEFAULT 0,
+            CHECK ((github_id IS NULL) <> (email IS NULL))
+        )""",
+        "INSERT INTO accounts (id, github_id, login, created_at, suspended) "
+        "SELECT id, github_id, login, created_at, suspended FROM old_accounts",
+        # Keep counting from where it was, so a deleted account's ID is never reused.
+        "DELETE FROM sqlite_sequence WHERE name = 'accounts'",
+        "INSERT INTO sqlite_sequence (name, seq) "
+        "SELECT 'accounts', seq FROM sqlite_sequence WHERE name = 'old_accounts'",
+        "DROP TABLE old_accounts",
+        """CREATE TABLE email_links (
+            hash TEXT PRIMARY KEY,
+            email TEXT NOT NULL,
+            url TEXT NOT NULL,
+            expires_at TEXT NOT NULL
+        )""",
+    ],
 ]
 
 
@@ -444,6 +473,59 @@ class Store:
                 (github_id, login, _now()),
             ).fetchone()["id"]
 
+    def create_email_link(self, email: str, url: str, invite_only: bool) -> str | None:
+        """A token to email, or None if this address can't sign in or has enough already."""
+        expires = datetime.now(timezone.utc) + timedelta(minutes=EMAIL_LINK_MINUTES)
+        token = secrets.token_urlsafe(32)
+        with self._connect(write=True) as db:
+            db.execute("DELETE FROM email_links WHERE expires_at <= ?", (_now(),))
+            known = db.execute(
+                "SELECT 1 FROM accounts WHERE email = :email "
+                "UNION SELECT 1 FROM invites WHERE login = :email",
+                {"email": email},
+            ).fetchone()
+            if invite_only and not known:
+                return None
+            waiting = db.execute(
+                "SELECT count(*) FROM email_links WHERE email = ?", (email,)
+            ).fetchone()[0]
+            if waiting >= MAX_EMAIL_LINKS:
+                return None
+            db.execute(
+                "INSERT INTO email_links VALUES (?, ?, ?, ?)",
+                (_hash(token), email, url, expires.isoformat(timespec="seconds")),
+            )
+        return token
+
+    def email_of_link(self, token: str) -> str | None:
+        with self._connect() as db:
+            row = db.execute(
+                "SELECT email FROM email_links WHERE hash = ? AND expires_at > ?",
+                (_hash(token), _now()),
+            ).fetchone()
+        return row["email"] if row else None
+
+    def use_email_link(self, token: str, invite_only: bool) -> tuple[int, str] | None:
+        """Sign in with an emailed token. Returns the account and the link to shorten."""
+        with self._connect(write=True) as db:
+            row = db.execute(
+                "DELETE FROM email_links WHERE hash = ? AND expires_at > ? RETURNING email, url",
+                (_hash(token), _now()),
+            ).fetchone()
+            if row is None:
+                return None
+            email = row["email"]
+            account = db.execute("SELECT id FROM accounts WHERE email = ?", (email,)).fetchone()
+            invited = db.execute("DELETE FROM invites WHERE login = ?", (email,)).rowcount
+            if account is None:
+                if invite_only and not invited:
+                    return None
+                account = db.execute(
+                    "INSERT INTO accounts (email, login, created_at) VALUES (?, ?, ?) RETURNING id",
+                    (email, email, _now()),
+                ).fetchone()
+        return account["id"], row["url"]
+
     def invite(self, login: str) -> None:
         with self._connect() as db:
             db.execute("INSERT OR IGNORE INTO invites VALUES (?, ?)", (login.lower(), _now()))
@@ -487,6 +569,11 @@ class Store:
             db.execute(
                 "UPDATE links SET account_id = NULL, source = NULL "
                 "WHERE account_id = ? AND disabled",
+                (account_id,),
+            )
+            db.execute(
+                "DELETE FROM email_links WHERE email = "
+                "(SELECT email FROM accounts WHERE id = ?)",
                 (account_id,),
             )
             for table in ("links", "tokens", "sessions", "subscriptions"):

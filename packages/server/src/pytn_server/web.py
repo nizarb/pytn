@@ -1,4 +1,4 @@
-"""The dashboard for hosted accounts: GitHub sign-in, links, tokens and billing."""
+"""The dashboard for hosted accounts: sign-in, links, tokens and billing."""
 
 import hmac
 import json
@@ -9,15 +9,26 @@ from typing import Annotated
 from urllib.parse import quote, unquote, urlencode, urlsplit
 
 import httpx
-from fastapi import APIRouter, Cookie, Depends, Form, HTTPException, Query, Request, Response
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Cookie,
+    Depends,
+    Form,
+    HTTPException,
+    Query,
+    Request,
+    Response,
+)
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse
 
 from . import __version__
 from .billing import parse_event, verify_signature
 from .config import Settings
+from .mail import Mailer, clean_address
 from .pages import Pages
-from .store import SESSION_DAYS, Conflict, QuotaExceeded, Store
+from .store import EMAIL_LINK_MINUTES, SESSION_DAYS, Conflict, QuotaExceeded, Store
 from .validation import check_slug
 
 log = logging.getLogger("uvicorn.error")
@@ -42,7 +53,9 @@ def create_router(
     site: Pages,
     check_destination: Callable[[str], str],
     limit: Callable[[Request], None],
-    http: httpx.Client | None = None,
+    limit_email: Callable[[Request], None],
+    http: httpx.Client | None,
+    mailer: Mailer,
 ) -> APIRouter:
     http = http or httpx.Client(
         timeout=10, headers={"User-Agent": f"pytn-server/{__version__}"}
@@ -102,9 +115,9 @@ def create_router(
         return site.render(request, "dashboard.html", context, status, HEADERS)
 
     def login_page(
-        request: Request, status: int = 200, refused: str | None = None, url: str = ""
+        request: Request, status: int = 200, url: str = "", **extra: object
     ) -> Response:
-        return site.render(request, "login.html", {"refused": refused, "url": url}, status, HEADERS)
+        return site.render(request, "login.html", {"url": url, **extra}, status, HEADERS)
 
     @pages.get("")
     def home(
@@ -128,6 +141,8 @@ def create_router(
 
     @pages.get("/login")
     def login(url: str = "") -> Response:
+        if not settings.github_enabled:
+            return back()
         state = secrets.token_urlsafe(32)
         query = {
             "client_id": settings.github_client_id,
@@ -167,14 +182,67 @@ def create_router(
         account_id = store.sign_in(github_id, name, settings.signups == "invite")
         if account_id is None:
             return login_page(request, 403, refused=name)
-        response = back()
-        if saved:
-            response.headers["location"] = "/app?" + urlencode({"url": pending(unquote(saved))})
+        response = signed_in(account_id, unquote(saved))
         response.delete_cookie(URL_COOKIE, path="/app")
-        session = store.create_session(account_id)
-        set_cookie(response, SESSION_COOKIE, session, SESSION_DAYS * 86400)
         response.delete_cookie(STATE_COOKIE, path="/app")
         return response
+
+    def signed_in(account_id: int, url: str) -> Response:
+        response = back()
+        if pending(url):
+            response.headers["location"] = "/app?" + urlencode({"url": url})
+        session = store.create_session(account_id)
+        set_cookie(response, SESSION_COOKIE, session, SESSION_DAYS * 86400)
+        return response
+
+    if settings.email_enabled:
+
+        @pages.post("/email", dependencies=[Depends(limit_email)])
+        def request_email(
+            request: Request,
+            tasks: BackgroundTasks,
+            email: Annotated[str, Form()] = "",
+            url: Annotated[str, Form()] = "",
+        ) -> Response:
+            address = clean_address(email)
+            if address is None:
+                error = "That doesn't look like an email address."
+                return login_page(request, 422, pending(url), error=error, typed=email[:254])
+            token = store.create_email_link(address, pending(url), settings.signups == "invite")
+            if token:
+                # Sent afterwards, so the wait doesn't reveal who has an account.
+                tasks.add_task(
+                    mailer.send,
+                    address,
+                    f"Sign in to {site.site}",
+                    f"Open this link to sign in to {site.site}:\n\n"
+                    f"{settings.base_url}/app/email/confirm?token={token}\n\n"
+                    f"It works once, for {EMAIL_LINK_MINUTES} minutes. "
+                    "If you didn't ask for it, you can ignore this email.\n",
+                )
+            context = {"email": address, "minutes": EMAIL_LINK_MINUTES}
+            response = site.render(request, "email.html", context, headers=HEADERS)
+            response.background = tasks
+            return response
+
+        # Mail scanners open links, so opening one only shows a button.
+        @pages.get("/email/confirm")
+        def confirm_email(request: Request, token: str = "") -> Response:
+            address = store.email_of_link(token)
+            if address is None:
+                return expired(request)
+            return site.render(
+                request, "email.html", {"email": address, "token": token}, headers=HEADERS
+            )
+
+        @pages.post("/email/confirm")
+        def finish_email(request: Request, token: Annotated[str, Form()] = "") -> Response:
+            result = store.use_email_link(token, settings.signups == "invite")
+            return signed_in(*result) if result else expired(request)
+
+        def expired(request: Request) -> Response:
+            error = "That sign-in link has expired or was already used. Ask for a new one."
+            return login_page(request, 400, error=error)
 
     def fetch_github_user(code: str) -> tuple[int, str]:
         token = http.post(

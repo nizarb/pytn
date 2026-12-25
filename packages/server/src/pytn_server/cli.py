@@ -9,6 +9,7 @@ import uvicorn
 
 from . import __version__
 from .config import Settings
+from .mail import clean_address
 from .store import Conflict, Store
 from .validation import parse_domain, parse_domain_list
 
@@ -60,7 +61,7 @@ def main(argv: list[str] | None = None) -> int:
         ("unsuspend", "undo suspend"),
     ):
         command = actions.add_parser(action, help=text)
-        command.add_argument("login", help="GitHub username")
+        command.add_argument("login", help="GitHub username or email address")
 
     args = parser.parse_args(argv)
     if args.command == "serve":
@@ -82,8 +83,9 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"{login}\tinvited")
         elif args.action == "invite":
             login = args.login.removeprefix("@")
-            if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}", login):
-                return fail(f"not a GitHub username: {args.login}")
+            username = re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}", login)
+            if not username and not clean_address(login):
+                return fail(f"not a GitHub username or email address: {args.login}")
             store.invite(login)
         elif args.action == "uninvite":
             if not store.uninvite(args.login.removeprefix("@")):

@@ -11,7 +11,7 @@
 <form class="shorten" action="/app">
 <label for="long">Shorten any link</label>
 <div><input id="long" type="url" name="url" required maxlength="2048" placeholder="https://" autocomplete="off"><button class="primary">Shorten</button></div>
-<p>You’ll sign in with GitHub first.{% if invite_only %} Accounts are by invitation for now.{% endif %}</p>
+<p>You’ll sign in first.{% if invite_only %} Accounts are by invitation for now.{% endif %}</p>
 </form>
 {% endif %}
 <form id="builder" data-base="{{ base_url }}">

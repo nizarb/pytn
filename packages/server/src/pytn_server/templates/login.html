@@ -6,9 +6,20 @@
 {% if refused %}
 <p class="note error" role="alert">{{ refused }} hasn't been invited yet, so no account was created.</p>
 {% endif %}
+{% if error %}<p class="note error" role="alert">{{ error }}</p>{% endif %}
 <p class="lead">Create short links, see their clicks and get API tokens.{% if invite_only %} Accounts are by invitation for now.{% endif %}</p>
 {% if url %}<p class="note">Sign in to shorten <code>{{ url }}</code></p>{% endif %}
+{% if github %}
 <p class="actions"><a class="button primary" href="/app/login{% if url %}?url={{ url | urlencode }}{% endif %}">Sign in with GitHub</a></p>
-<p class="muted">We store your GitHub ID and username. We don't ask for access to your email or repositories.</p>
+{% endif %}
+{% if github and email %}<p class="or">or</p>{% endif %}
+{% if email %}
+<form class="inline" method="post" action="/app/email">
+<label>Email address <input type="email" name="email" required maxlength="254" autocomplete="email" value="{{ typed or '' }}"></label>
+{% if url %}<input type="hidden" name="url" value="{{ url }}">{% endif %}
+<button{% if not github %} class="primary"{% endif %}>Email me a sign-in link</button>
+</form>
+{% endif %}
+<p class="muted">{% if github %}With GitHub, we store your ID and username, and don't ask for access to your email or repositories.{% endif %}{% if email %} With email, we store only your address, and there's no password.{% endif %}</p>
 </div>
 {% endblock %}

@@ -160,6 +160,7 @@ label { font-weight: 600; font-size: .925rem; }
 meter { width: min(100%, 22rem); height: .8rem; display: block; margin: .25rem 0 1rem; }
 .inline { display: flex; flex-wrap: wrap; gap: .75rem; align-items: end; margin: 1rem 0; }
 .inline label { display: grid; gap: .3rem; flex: 0 1 15rem; }
+.or { margin: 1rem 0 0; color: var(--muted); }
 .empty { padding: 2rem 0; border-block: 1px solid var(--line); }
 .narrow { max-width: 34rem; padding-block: clamp(2rem, 9vw, 6rem) 1rem; }
 .narrow h1 { font-size: clamp(1.75rem, 5vw, 2.5rem); }

@@ -42,6 +42,8 @@ class Pages:
             base_url=settings.base_url,
             version=digest.hexdigest()[:10],
             accounts=settings.accounts_enabled,
+            github=settings.github_enabled,
+            email=settings.email_enabled,
             invite_only=settings.signups == "invite",
             abuse_contact=settings.abuse_contact,
             repository=REPOSITORY,

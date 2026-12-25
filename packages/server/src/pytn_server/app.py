@@ -15,6 +15,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import __version__
 from .config import Settings
+from .mail import Mailer
 from .packages import LABELS, PackageNotFound, PackageResolver, PyPIUnavailable, pypi_url
 from .pages import Pages
 from .ratelimit import RateLimiter, client_key
@@ -85,6 +86,7 @@ def create_app(
     settings: Settings | None = None,
     resolver: PackageResolver | None = None,
     http: httpx.Client | None = None,
+    mailer: Mailer | None = None,
 ) -> FastAPI:
     settings = settings or Settings.from_env()
     store = Store(settings.db_path)
@@ -274,7 +276,10 @@ def create_app(
                 pages,
                 check_destination,
                 limit("app", settings.rate_api),
+                # Sending email to strangers is worth abusing, so this is much stricter.
+                limit("email", 5),
                 http,
+                mailer or Mailer(settings),
             )
         )
 
