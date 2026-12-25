@@ -43,9 +43,13 @@ Off by default. Accounts let other people sign in with GitHub and manage their o
 2. Set `SHORTPY_GITHUB_CLIENT_ID` and `SHORTPY_GITHUB_CLIENT_SECRET`, and an `https://`
    `SHORTPY_BASE_URL`.
 
+New accounts need an invite. Invite people by GitHub username, or set `SHORTPY_SIGNUPS=open` to let
+anyone sign up. Existing accounts can always sign in.
+
 The dashboard is at `/app`. Plan limits are in `packages/server/src/shortpy_server/plans.py`.
 
 ```bash
+shortpy-server account invite GITHUB_USERNAME
 shortpy-server account list
 shortpy-server account suspend GITHUB_USERNAME
 ```

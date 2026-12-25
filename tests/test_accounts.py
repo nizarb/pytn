@@ -1,3 +1,4 @@
+import dataclasses
 import hashlib
 import hmac
 import json
@@ -38,6 +39,7 @@ def settings(tmp_path):
         "test-admin-token",
         github_client_id="id",
         github_client_secret="secret",
+        signups="open",
         paddle_client_token="test_token",
         paddle_price_id="pri_pro",
         paddle_webhook_secret=SECRET,
@@ -301,3 +303,48 @@ def test_token_survives_upgrade(tmp_path):
     db.close()
     found = Store(path).find_token("sp_old")
     assert found == {"scope": "read", "account_id": None, "suspended": 0}
+
+
+def test_invite_only(settings, tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("SHORTPY_DB", settings.db_path)
+    settings = dataclasses.replace(settings, signups="invite")
+    app = create_app(settings, http=httpx.Client(transport=httpx.MockTransport(github)))
+    store = Store(settings.db_path)
+
+    def sign_in(login):
+        browser = TestClient(app, base_url=BASE, follow_redirects=False)
+        location = browser.get("/app/login").headers["location"]
+        state = parse_qs(urlsplit(location).query)["state"][0]
+        return browser, browser.get("/app/callback", params={"code": login, "state": state})
+
+    browser, response = sign_in("alice")
+    assert response.status_code == 403
+    assert "alice hasn't been invited" in response.text
+    assert "shortpy_session" not in browser.cookies
+    assert store.list_accounts() == []
+
+    assert main(["account", "invite", "@Alice"]) == 0
+    assert main(["account", "list"]) == 0
+    assert capsys.readouterr().out == "alice\tinvited\n"
+    browser, response = sign_in("alice")
+    assert response.status_code == 303
+    assert "Your links" in browser.get("/app").text
+    # The invite is used up, but the account can still sign in.
+    assert store.list_invites() == []
+    assert sign_in("alice")[1].status_code == 303
+    # Taking over the username doesn't give access.
+    assert store.sign_in(99, "alice", invite_only=True) is None
+
+    assert main(["account", "invite", "bob"]) == 0
+    assert main(["account", "uninvite", "bob"]) == 0
+    assert main(["account", "uninvite", "bob"]) == 1
+    assert main(["account", "invite", "not a name"]) == 1
+    assert sign_in("bob")[1].status_code == 403
+
+
+def test_signups_setting(monkeypatch):
+    assert Settings().signups == "invite"
+    monkeypatch.setenv("SHORTPY_SIGNUPS", "open")
+    assert Settings.from_env().signups == "open"
+    with pytest.raises(ValueError, match="SIGNUPS"):
+        Settings(signups="everyone")

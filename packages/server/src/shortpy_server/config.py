@@ -17,6 +17,8 @@ class Settings:
     # Hosted accounts are on when the GitHub settings are present.
     github_client_id: str = ""
     github_client_secret: str = ""
+    # Who can create an account: "invite" or "open".
+    signups: str = "invite"
     # Billing is on when the Paddle settings are present.
     paddle_client_token: str = ""
     paddle_price_id: str = ""
@@ -34,6 +36,8 @@ class Settings:
         for name, group in (("SHORTPY_GITHUB_", github), ("SHORTPY_PADDLE_", paddle)):
             if any(group) and not all(group):
                 raise ValueError(f"set all of the {name}* settings, or none of them")
+        if self.signups not in ("invite", "open"):
+            raise ValueError("SHORTPY_SIGNUPS must be 'invite' or 'open'")
         if any(paddle) and not all(github):
             raise ValueError("billing needs accounts, so set the SHORTPY_GITHUB_* settings too")
         if self.paddle_portal_url and not self.paddle_portal_url.startswith("https://"):
@@ -59,6 +63,7 @@ class Settings:
             rate_api=int(os.environ.get("SHORTPY_RATE_API", cls.rate_api)),
             github_client_id=os.environ.get("SHORTPY_GITHUB_CLIENT_ID", ""),
             github_client_secret=os.environ.get("SHORTPY_GITHUB_CLIENT_SECRET", ""),
+            signups=os.environ.get("SHORTPY_SIGNUPS") or cls.signups,
             paddle_client_token=os.environ.get("SHORTPY_PADDLE_CLIENT_TOKEN", ""),
             paddle_price_id=os.environ.get("SHORTPY_PADDLE_PRICE_ID", ""),
             paddle_webhook_secret=os.environ.get("SHORTPY_PADDLE_WEBHOOK_SECRET", ""),

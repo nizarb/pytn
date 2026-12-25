@@ -107,6 +107,19 @@ def create_router(
             headers={**HEADERS, "Content-Security-Policy": CSP},
         )
 
+    def login_page(request: Request, status: int = 200, refused: str | None = None) -> Response:
+        return templates.TemplateResponse(
+            request,
+            "login.html",
+            {
+                "invite_only": settings.signups == "invite",
+                "refused": refused,
+                "abuse_contact": settings.abuse_contact,
+            },
+            status_code=status,
+            headers={**HEADERS, "Content-Security-Policy": CSP},
+        )
+
     @pages.get("")
     def home(
         request: Request,
@@ -115,9 +128,7 @@ def create_router(
         upgraded: bool = False,
     ) -> Response:
         if not session or store.session_account(session) is None:
-            return templates.TemplateResponse(
-                request, "login.html", headers={**HEADERS, "Content-Security-Policy": CSP}
-            )
+            return login_page(request)
         notice = "Payment received. Your plan updates within a minute." if upgraded else None
         return dashboard(request, current_account(session), offset=offset, notice=notice)
 
@@ -139,6 +150,7 @@ def create_router(
 
     @pages.get("/callback")
     def callback(
+        request: Request,
         code: str = "",
         state: str = "",
         expected: Annotated[str | None, Cookie(alias=STATE_COOKIE)] = None,
@@ -152,8 +164,11 @@ def create_router(
         except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
             log.warning("GitHub sign-in failed: %s", type(exc).__name__)
             raise HTTPException(502, "GitHub sign-in failed, please try again") from exc
+        account_id = store.sign_in(github_id, name, settings.signups == "invite")
+        if account_id is None:
+            return login_page(request, 403, refused=name)
         response = back()
-        session = store.create_session(store.upsert_account(github_id, name))
+        session = store.create_session(account_id)
         set_cookie(response, SESSION_COOKIE, session, SESSION_DAYS * 86400)
         response.delete_cookie(STATE_COOKIE, path="/app")
         return response

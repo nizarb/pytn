@@ -81,6 +81,8 @@ MIGRATIONS: list[list[str]] = [
     ],
     # Exceptions to imported blocklists.
     ["CREATE TABLE allowed_domains (domain TEXT PRIMARY KEY)"],
+    # GitHub usernames, in lower case, that may create an account.
+    ["CREATE TABLE invites (login TEXT PRIMARY KEY, created_at TEXT NOT NULL)"],
 ]
 
 
@@ -423,13 +425,39 @@ class Store:
                 > 0
             )
 
-    def upsert_account(self, github_id: int, login: str) -> int:
-        with self._connect() as db:
+    def sign_in(self, github_id: int, login: str, invite_only: bool = False) -> int | None:
+        """Find or create an account. Returns None if it would need an invite."""
+        with self._connect(write=True) as db:
+            row = db.execute(
+                "UPDATE accounts SET login = ? WHERE github_id = ? RETURNING id",
+                (login, github_id),
+            ).fetchone()
+            if row:
+                return row["id"]
+            # An invite is used once. After that, the account is tied to the GitHub ID,
+            # so nobody can get in by taking over an old username.
+            invited = db.execute("DELETE FROM invites WHERE login = ?", (login.lower(),)).rowcount
+            if invite_only and not invited:
+                return None
             return db.execute(
-                "INSERT INTO accounts (github_id, login, created_at) VALUES (?, ?, ?) "
-                "ON CONFLICT (github_id) DO UPDATE SET login = excluded.login RETURNING id",
+                "INSERT INTO accounts (github_id, login, created_at) VALUES (?, ?, ?) RETURNING id",
                 (github_id, login, _now()),
             ).fetchone()["id"]
+
+    def invite(self, login: str) -> None:
+        with self._connect() as db:
+            db.execute("INSERT OR IGNORE INTO invites VALUES (?, ?)", (login.lower(), _now()))
+
+    def uninvite(self, login: str) -> bool:
+        with self._connect() as db:
+            return (
+                db.execute("DELETE FROM invites WHERE login = ?", (login.lower(),)).rowcount > 0
+            )
+
+    def list_invites(self) -> list[str]:
+        with self._connect() as db:
+            rows = db.execute("SELECT login FROM invites ORDER BY login").fetchall()
+        return [row["login"] for row in rows]
 
     def list_accounts(self) -> list[dict]:
         with self._connect() as db:

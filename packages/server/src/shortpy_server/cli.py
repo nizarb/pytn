@@ -1,6 +1,7 @@
 """Command line for running and administering a server."""
 
 import argparse
+import re
 import sys
 from pathlib import Path
 
@@ -51,9 +52,14 @@ def main(argv: list[str] | None = None) -> int:
 
     account = commands.add_parser("account", help="manage hosted accounts")
     actions = account.add_subparsers(dest="action", required=True)
-    actions.add_parser("list", help="list accounts")
-    for action in ("suspend", "unsuspend"):
-        command = actions.add_parser(action, help=f"{action} an account and its links")
+    actions.add_parser("list", help="list accounts and unused invites")
+    for action, text in (
+        ("invite", "let someone create an account"),
+        ("uninvite", "withdraw an unused invite"),
+        ("suspend", "suspend an account and its links"),
+        ("unsuspend", "undo suspend"),
+    ):
+        command = actions.add_parser(action, help=text)
         command.add_argument("login", help="GitHub username")
 
     args = parser.parse_args(argv)
@@ -72,6 +78,16 @@ def main(argv: list[str] | None = None) -> int:
                 plan = "pro" if item["paid"] else "free"
                 state = "suspended" if item["suspended"] else "active"
                 print(f"{item['login']}\t{plan}\t{state}\t{item['links']} links")
+            for login in store.list_invites():
+                print(f"{login}\tinvited")
+        elif args.action == "invite":
+            login = args.login.removeprefix("@")
+            if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}", login):
+                return fail(f"not a GitHub username: {args.login}")
+            store.invite(login)
+        elif args.action == "uninvite":
+            if not store.uninvite(args.login.removeprefix("@")):
+                return fail(f"no unused invite for '{args.login}'")
         elif not store.set_suspended(args.login, args.action == "suspend"):
             return fail(f"no account named '{args.login}'")
         return 0
