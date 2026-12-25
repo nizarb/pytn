@@ -1,12 +1,21 @@
 {% extends "base.html" %}
 {% block title %}{{ site }}: short links for Python developers{% endblock %}
-{% block meta %}<meta name="description" content="Short links to the docs, source, changelog or issues of any Python package.">{% endblock %}
+{% block meta %}<meta name="description" content="Short links for Python developers: shorten any address, or go straight to a package's docs, source or changelog.">{% endblock %}
 {% block body %}
 <section class="hero">
-<h1>Straight to any Python package’s docs</h1>
-<p class="lead">Name a package and pick where to go. {{ site }} looks up the address on PyPI, so the link follows when a project moves its docs.</p>
+<h1>Short links for Python developers</h1>
+<p class="lead">Shorten an article, a talk, a notebook or any other address. For packages, the short link already exists.</p>
 
-<form id="builder" class="door" data-base="{{ base_url }}">
+<div class="door">
+{% if accounts %}
+<form class="shorten" action="/app">
+<label for="long">Shorten any link</label>
+<div><input id="long" type="url" name="url" required maxlength="2048" placeholder="https://" autocomplete="off"><button class="primary">Shorten</button></div>
+<p>You’ll sign in with GitHub first.{% if invite_only %} Accounts are by invitation for now.{% endif %}</p>
+</form>
+{% endif %}
+<form id="builder" data-base="{{ base_url }}">
+<p class="ask">Go straight to a Python package</p>
 <div class="address">
 <span>{{ site }}/p/</span><input name="name" value="fastapi" placeholder="fastapi" aria-label="Package name" maxlength="128" autocomplete="off" autocapitalize="none" spellcheck="false"><span id="ending">/docs</span>
 </div>
@@ -22,6 +31,7 @@
 </div>
 <noscript>Put the package name in the address, for example <a href="/p/fastapi/docs">{{ site }}/p/fastapi/docs</a>.</noscript>
 </form>
+</div>
 </section>
 
 <div class="pair">

@@ -60,7 +60,8 @@ pip install "shortpy[sync] @ git+https://github.com/nizarb/pytn#subdirectory=pac
 ```
 
 ```bash
-export SHORTPY_URL=http://localhost:8000 SHORTPY_TOKEN=sp_...
+export SHORTPY_TOKEN=sp_...
+export SHORTPY_URL=http://localhost:8000  # for your own server; the default is https://py.tn
 shortpy shorten https://example.com/a/long/path --slug demo
 shortpy set demo https://example.com/new
 shortpy list

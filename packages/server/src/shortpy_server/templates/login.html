@@ -7,7 +7,8 @@
 <p class="note error" role="alert">{{ refused }} hasn't been invited yet, so no account was created.</p>
 {% endif %}
 <p class="lead">Create short links, see their clicks and get API tokens.{% if invite_only %} Accounts are by invitation for now.{% endif %}</p>
-<p class="actions"><a class="button primary" href="/app/login">Sign in with GitHub</a></p>
+{% if url %}<p class="note">Sign in to shorten <code>{{ url }}</code></p>{% endif %}
+<p class="actions"><a class="button primary" href="/app/login{% if url %}?url={{ url | urlencode }}{% endif %}">Sign in with GitHub</a></p>
 <p class="muted">We store your GitHub ID and username. We don't ask for access to your email or repositories.</p>
 </div>
 {% endblock %}

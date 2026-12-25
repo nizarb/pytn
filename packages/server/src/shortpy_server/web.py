@@ -6,7 +6,7 @@ import logging
 import secrets
 from collections.abc import Callable
 from typing import Annotated
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import quote, unquote, urlencode, urlsplit
 
 import httpx
 from fastapi import APIRouter, Cookie, Depends, Form, HTTPException, Query, Request, Response
@@ -24,6 +24,7 @@ log = logging.getLogger("uvicorn.error")
 PAGE_SIZE = 100
 SESSION_COOKIE = "shortpy_session"
 STATE_COOKIE = "shortpy_state"
+URL_COOKIE = "shortpy_url"
 HEADERS = {
     "Cache-Control": "no-store",
     "Referrer-Policy": "same-origin",
@@ -75,6 +76,10 @@ def create_router(
             name, value, max_age=max_age, path="/app", secure=secure, httponly=True, samesite="lax"
         )
 
+    def pending(url: str) -> str:
+        """A link to offer in the form. It is only checked when submitted."""
+        return url if url.startswith(("https://", "http://")) and len(url) <= 2048 else ""
+
     def back() -> RedirectResponse:
         return RedirectResponse("/app", status_code=303, headers=HEADERS)
 
@@ -96,8 +101,10 @@ def create_router(
         }
         return site.render(request, "dashboard.html", context, status, HEADERS)
 
-    def login_page(request: Request, status: int = 200, refused: str | None = None) -> Response:
-        return site.render(request, "login.html", {"refused": refused}, status, HEADERS)
+    def login_page(
+        request: Request, status: int = 200, refused: str | None = None, url: str = ""
+    ) -> Response:
+        return site.render(request, "login.html", {"refused": refused, "url": url}, status, HEADERS)
 
     @pages.get("")
     def home(
@@ -106,18 +113,21 @@ def create_router(
         offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
         upgraded: bool = False,
         created: str = "",
+        url: str = "",
     ) -> Response:
         if not session or store.session_account(session) is None:
-            return login_page(request)
+            return login_page(request, url=pending(url))
         account = current_account(session)
         link = store.get_link(created) if created else None
         if link is None or link["account_id"] != account["id"]:
             created = ""
         notice = "Payment received. Your plan updates within a minute." if upgraded else None
-        return dashboard(request, account, offset=offset, notice=notice, created=created)
+        return dashboard(
+            request, account, offset=offset, notice=notice, created=created, form_url=pending(url)
+        )
 
     @pages.get("/login")
-    def login() -> Response:
+    def login(url: str = "") -> Response:
         state = secrets.token_urlsafe(32)
         query = {
             "client_id": settings.github_client_id,
@@ -130,6 +140,11 @@ def create_router(
             headers=HEADERS,
         )
         set_cookie(response, STATE_COOKIE, state, 600)
+        # Kept through sign-in, so a link pasted on the home page isn't lost.
+        if pending(url):
+            set_cookie(response, URL_COOKIE, quote(url, safe=""), 600)
+        else:
+            response.delete_cookie(URL_COOKIE, path="/app")
         return response
 
     @pages.get("/callback")
@@ -138,6 +153,7 @@ def create_router(
         code: str = "",
         state: str = "",
         expected: Annotated[str | None, Cookie(alias=STATE_COOKIE)] = None,
+        saved: Annotated[str, Cookie(alias=URL_COOKIE)] = "",
     ) -> Response:
         if not expected or not hmac.compare_digest(state.encode(), expected.encode()):
             raise HTTPException(400, "sign-in expired, please try again")
@@ -152,6 +168,9 @@ def create_router(
         if account_id is None:
             return login_page(request, 403, refused=name)
         response = back()
+        if saved:
+            response.headers["location"] = "/app?" + urlencode({"url": pending(unquote(saved))})
+        response.delete_cookie(URL_COOKIE, path="/app")
         session = store.create_session(account_id)
         set_cookie(response, SESSION_COOKIE, session, SESSION_DAYS * 86400)
         response.delete_cookie(STATE_COOKIE, path="/app")

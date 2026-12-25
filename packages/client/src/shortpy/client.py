@@ -5,7 +5,7 @@ import urllib.request
 from typing import Any
 from urllib.parse import quote, urlencode
 
-DEFAULT_SERVER = "http://localhost:8000"
+DEFAULT_SERVER = "https://py.tn"
 
 
 class ShortpyError(Exception):

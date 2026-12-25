@@ -11,7 +11,7 @@ def main(argv: list[str] | None = None) -> int:
         prog="shortpy", description="Set SHORTPY_TOKEN to authenticate."
     )
     parser.add_argument("--version", action="version", version=__version__)
-    parser.add_argument("--server", help="server address (default: $SHORTPY_URL)")
+    parser.add_argument("--server", help="server address (default: $SHORTPY_URL, or https://py.tn)")
     commands = parser.add_subparsers(dest="command", required=True)
 
     shorten = commands.add_parser("shorten", help="create a short link")

@@ -19,6 +19,15 @@ jobs:
       - run: pip install -r requirements-dev.txt
       - run: ruff check .
       - run: pytest
+  packages:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: pip install build twine
+      - run: python -m build packages/client --outdir dist
+      - run: python -m build packages/server --outdir dist
+      - run: twine check --strict dist/*
+      - run: pip install dist/*.whl && shortpy --version && shortpy-server --version
   action:
     runs-on: ubuntu-latest
     env:

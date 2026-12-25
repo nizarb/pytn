@@ -4,6 +4,7 @@ import hmac
 import json
 import re
 import time
+from html import escape, unescape
 from urllib.parse import parse_qs, urlsplit
 
 import httpx
@@ -367,3 +368,27 @@ def test_change_destination(app, alice, sign_in, anon):
 def test_mistakes_keep_what_was_typed(alice):
     page = post(alice, "/app/links", url="https://example.com/x", slug="api").text
     assert 'value="https://example.com/x"' in page and 'value="api"' in page
+
+
+def test_pasted_link_survives_sign_in(app):
+    url = "https://example.com/talk?a=1&b=é"
+    browser = TestClient(app, base_url=BASE, follow_redirects=False)
+    assert 'action="/app"' in browser.get("/").text
+    page = browser.get("/app", params={"url": url}).text
+    login = unescape(re.search(r'href="(/app/login[^"]*)"', page)[1])
+    state = parse_qs(urlsplit(browser.get(login).headers["location"]).query)["state"][0]
+    response = browser.get("/app/callback", params={"code": "alice", "state": state})
+    location = response.headers["location"]
+    assert location.startswith("/app?url=")
+    assert f'value="{escape(url)}"' in browser.get(location).text
+    # Nothing is created until the form is sent.
+    assert "No links yet" in browser.get("/app").text
+
+
+@pytest.mark.parametrize(
+    "url", ["javascript:alert(1)", "//evil.example", "https://x/" + "a" * 2048]
+)
+def test_unusable_pasted_links_are_dropped(app, alice, url):
+    browser = TestClient(app, base_url=BASE, follow_redirects=False)
+    assert "/app/login?url" not in browser.get("/app", params={"url": url}).text
+    assert url not in alice.get("/app", params={"url": url}).text
