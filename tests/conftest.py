@@ -1,9 +1,9 @@
 import httpx
 import pytest
 from fastapi.testclient import TestClient
-from shortpy_server.app import create_app
-from shortpy_server.config import Settings
-from shortpy_server.packages import PackageResolver
+from pytn_server.app import create_app
+from pytn_server.config import Settings
+from pytn_server.packages import PackageResolver
 
 TOKEN = "test-admin-token"
 PYPI = {

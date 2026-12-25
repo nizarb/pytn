@@ -27,16 +27,16 @@ jobs:
       - run: python -m build packages/client --outdir dist
       - run: python -m build packages/server --outdir dist
       - run: twine check --strict dist/*
-      - run: pip install dist/*.whl && shortpy --version && shortpy-server --version
+      - run: pip install dist/*.whl && pytn --version && pytn-server --version
   action:
     runs-on: ubuntu-latest
     env:
-      SHORTPY_ADMIN_TOKEN: ci-only-token
+      PYTN_ADMIN_TOKEN: ci-only-token
     steps:
       - uses: actions/checkout@v5
       - run: |
           pip install ./packages/server
-          shortpy-server serve &
+          pytn-server serve &
           curl --retry 20 --retry-delay 1 --retry-connrefused -fsS localhost:8000/healthz
           printf 'links:\n  hello: https://example.com/\n' > links.yaml
       - uses: ./

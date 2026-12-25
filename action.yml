@@ -21,15 +21,15 @@ runs:
   steps:
     - shell: bash
       env:
-        SHORTPY_URL: ${{ inputs.server }}
-        SHORTPY_TOKEN: ${{ inputs.token }}
+        PYTN_URL: ${{ inputs.server }}
+        PYTN_TOKEN: ${{ inputs.token }}
         LINKS_FILE: ${{ inputs.file }}
         PRUNE: ${{ inputs.prune }}
         DRY_RUN: ${{ inputs.dry-run }}
       run: |
-        python3 -m venv "$RUNNER_TEMP/shortpy"
-        "$RUNNER_TEMP/shortpy/bin/pip" install --quiet "$GITHUB_ACTION_PATH/packages/client[sync]"
+        python3 -m venv "$RUNNER_TEMP/pytn"
+        "$RUNNER_TEMP/pytn/bin/pip" install --quiet "$GITHUB_ACTION_PATH/packages/client[sync]"
         args=(--source "$GITHUB_REPOSITORY:$LINKS_FILE")
         if [ "$PRUNE" = true ]; then args+=(--prune); fi
         if [ "$DRY_RUN" = true ]; then args+=(--dry-run); fi
-        "$RUNNER_TEMP/shortpy/bin/shortpy" sync "${args[@]}" -- "$LINKS_FILE"
+        "$RUNNER_TEMP/pytn/bin/pytn" sync "${args[@]}" -- "$LINKS_FILE"

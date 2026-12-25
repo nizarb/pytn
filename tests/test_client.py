@@ -4,8 +4,8 @@ import time
 import pytest
 import uvicorn
 from conftest import TOKEN
-from shortpy import Client, ShortpyError
-from shortpy.cli import main
+from pytn_cli import Client, PytnError
+from pytn_cli.cli import main
 
 
 @pytest.fixture
@@ -30,14 +30,14 @@ def test_client(server):
     assert client.get("a")["clicks"] == 0
     assert len(client.list()) == 1
     client.delete("a")
-    with pytest.raises(ShortpyError, match="not found") as error:
+    with pytest.raises(PytnError, match="not found") as error:
         client.get("a")
     assert error.value.status == 404
 
 
 def test_cli(server, monkeypatch, capsys):
-    monkeypatch.setenv("SHORTPY_URL", server)
-    monkeypatch.setenv("SHORTPY_TOKEN", TOKEN)
+    monkeypatch.setenv("PYTN_URL", server)
+    monkeypatch.setenv("PYTN_TOKEN", TOKEN)
     assert main(["shorten", "https://example.com", "--slug", "docs"]) == 0
     assert capsys.readouterr().out == "https://sho.rt/docs\n"
     assert main(["list"]) == 0
@@ -47,13 +47,13 @@ def test_cli(server, monkeypatch, capsys):
 
 
 def test_unreachable():
-    with pytest.raises(ShortpyError, match="could not use"):
+    with pytest.raises(PytnError, match="could not use"):
         Client("http://127.0.0.1:1", timeout=1).list()
 
 
 def test_cli_sync(server, monkeypatch, capsys, tmp_path):
-    monkeypatch.setenv("SHORTPY_URL", server)
-    monkeypatch.setenv("SHORTPY_TOKEN", TOKEN)
+    monkeypatch.setenv("PYTN_URL", server)
+    monkeypatch.setenv("PYTN_TOKEN", TOKEN)
     path = tmp_path / "links.yaml"
     path.write_text("links:\n  a: https://example.com\n")
     assert main(["sync", str(path), "--dry-run"]) == 0

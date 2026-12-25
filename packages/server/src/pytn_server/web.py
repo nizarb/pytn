@@ -22,9 +22,9 @@ from .validation import check_slug
 
 log = logging.getLogger("uvicorn.error")
 PAGE_SIZE = 100
-SESSION_COOKIE = "shortpy_session"
-STATE_COOKIE = "shortpy_state"
-URL_COOKIE = "shortpy_url"
+SESSION_COOKIE = "pytn_session"
+STATE_COOKIE = "pytn_state"
+URL_COOKIE = "pytn_url"
 HEADERS = {
     "Cache-Control": "no-store",
     "Referrer-Policy": "same-origin",
@@ -45,7 +45,7 @@ def create_router(
     http: httpx.Client | None = None,
 ) -> APIRouter:
     http = http or httpx.Client(
-        timeout=10, headers={"User-Agent": f"shortpy-server/{__version__}"}
+        timeout=10, headers={"User-Agent": f"pytn-server/{__version__}"}
     )
     base = urlsplit(settings.base_url)
     origin = f"{base.scheme}://{base.netloc}"

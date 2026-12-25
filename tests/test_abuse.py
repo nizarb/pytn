@@ -2,12 +2,12 @@ import dataclasses
 
 import pytest
 from fastapi.testclient import TestClient
-from shortpy_server.app import create_app
-from shortpy_server.cli import main
-from shortpy_server.config import Settings
-from shortpy_server.ratelimit import RateLimiter, client_key
-from shortpy_server.store import Store
-from shortpy_server.validation import normalize_host, parse_domain_list
+from pytn_server.app import create_app
+from pytn_server.cli import main
+from pytn_server.config import Settings
+from pytn_server.ratelimit import RateLimiter, client_key
+from pytn_server.store import Store
+from pytn_server.validation import normalize_host, parse_domain_list
 from starlette.requests import Request
 
 
@@ -90,7 +90,7 @@ def test_parse_domain_list():
 
 
 def test_blocklist_cli(tmp_path, monkeypatch, capsys):
-    monkeypatch.setenv("SHORTPY_DB", str(tmp_path / "cli.db"))
+    monkeypatch.setenv("PYTN_DB", str(tmp_path / "cli.db"))
     feed = tmp_path / "feed.txt"
     feed.write_text("a.example\nb.example\n")
     load = ["blocklist", "import", str(feed), "--source", "feed"]
@@ -120,7 +120,7 @@ def test_rate_limits(tmp_path):
 
 def test_limiter_refills(monkeypatch):
     now = [100.0]
-    monkeypatch.setattr("shortpy_server.ratelimit.time.monotonic", lambda: now[0])
+    monkeypatch.setattr("pytn_server.ratelimit.time.monotonic", lambda: now[0])
     limiter = RateLimiter()
     limiter.check("g", "a", 1)
     with pytest.raises(Exception, match="too many"):
@@ -161,7 +161,7 @@ def test_allow_list(store):
 
 
 def test_allow_cli(tmp_path, monkeypatch, capsys):
-    monkeypatch.setenv("SHORTPY_DB", str(tmp_path / "cli.db"))
+    monkeypatch.setenv("PYTN_DB", str(tmp_path / "cli.db"))
     feed = tmp_path / "feed.txt"
     feed.write_text("good.example\n")
     assert main(["blocklist", "import", str(feed), "--source", "feed"]) == 0

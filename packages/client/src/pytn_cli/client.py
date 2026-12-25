@@ -8,7 +8,7 @@ from urllib.parse import quote, urlencode
 DEFAULT_SERVER = "https://py.tn"
 
 
-class ShortpyError(Exception):
+class PytnError(Exception):
     """The server refused a request or could not be reached."""
 
     def __init__(self, message: str, status: int | None = None) -> None:
@@ -23,13 +23,13 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 class Client:
-    """Defaults come from the SHORTPY_URL and SHORTPY_TOKEN environment variables."""
+    """Defaults come from the PYTN_URL and PYTN_TOKEN environment variables."""
 
     def __init__(
         self, server: str | None = None, token: str | None = None, timeout: float = 10
     ) -> None:
-        self.server = (server or os.environ.get("SHORTPY_URL") or DEFAULT_SERVER).rstrip("/")
-        self.token = token or os.environ.get("SHORTPY_TOKEN")
+        self.server = (server or os.environ.get("PYTN_URL") or DEFAULT_SERVER).rstrip("/")
+        self.token = token or os.environ.get("PYTN_TOKEN")
         self.timeout = timeout
         self._opener = urllib.request.build_opener(_NoRedirect)
 
@@ -61,7 +61,7 @@ class Client:
         return "/api/links/" + quote(slug, safe="")
 
     def _request(self, method: str, path: str, body: dict | None = None) -> Any:
-        headers = {"Accept": "application/json", "User-Agent": "shortpy"}
+        headers = {"Accept": "application/json", "User-Agent": "pytn-cli"}
         if self.token:
             headers["Authorization"] = f"Bearer {self.token}"
         data = None
@@ -76,9 +76,9 @@ class Client:
                 content = response.read()
                 return json.loads(content) if content else None
         except urllib.error.HTTPError as exc:
-            raise ShortpyError(_detail(exc), exc.code) from exc
+            raise PytnError(_detail(exc), exc.code) from exc
         except (OSError, ValueError) as exc:
-            raise ShortpyError(f"could not use {self.server}: {exc}") from exc
+            raise PytnError(f"could not use {self.server}: {exc}") from exc
 
 
 def _detail(exc: urllib.error.HTTPError) -> str:

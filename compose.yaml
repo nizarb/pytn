@@ -1,5 +1,5 @@
 services:
-  shortpy:
+  pytn:
     build: .
     restart: unless-stopped
     ports:
@@ -8,7 +8,7 @@ services:
       - path: .env
         required: false
     environment:
-      SHORTPY_BASE_URL: ${SHORTPY_BASE_URL:-http://localhost:8000}
+      PYTN_BASE_URL: ${PYTN_BASE_URL:-http://localhost:8000}
     volumes:
       - data:/data
 

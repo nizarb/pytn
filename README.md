@@ -3,7 +3,7 @@
 Open-source short links for Python developers, with an API, a CLI and smart links to Python
 packages. Use it at [py.tn](https://py.tn) or run it on your own domain.
 
-py.tn is the product. Its Python packages are named `shortpy` (CLI and client) and `shortpy-server`.
+py.tn is the product. Its Python packages are named `pytn-cli` (CLI and client) and `pytn-server`.
 
 > Early development. The packages aren't on PyPI yet.
 
@@ -28,7 +28,7 @@ With Docker:
 
 ```bash
 docker compose up -d --build
-docker compose exec shortpy shortpy-server token create me
+docker compose exec pytn pytn-server token create me
 ```
 
 From source, with Python 3.10 or later:
@@ -36,40 +36,40 @@ From source, with Python 3.10 or later:
 ```bash
 python3 -m venv .venv && . .venv/bin/activate
 pip install -r requirements-dev.txt
-shortpy-server token create me
-shortpy-server serve
+pytn-server token create me
+pytn-server serve
 ```
 
 The token is shown once. API docs are at <http://localhost:8000/api/docs>.
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `SHORTPY_BASE_URL` | `http://localhost:8000` | Public address used in short links |
-| `SHORTPY_DB` | `shortpy.db` | SQLite file (`/data/shortpy.db` in Docker) |
-| `SHORTPY_ADMIN_TOKEN` | none | Optional fixed token with write access |
+| `PYTN_BASE_URL` | `http://localhost:8000` | Public address used in short links |
+| `PYTN_DB` | `pytn.db` | SQLite file (`/data/pytn.db` in Docker) |
+| `PYTN_ADMIN_TOKEN` | none | Optional fixed token with write access |
 
 Docker Compose also reads these from a `.env` file. For a public server, put it behind an HTTPS
 reverse proxy and read [Running a public server](docs/public-server.md).
 
 ## Create links
 
-Install the `shortpy` package:
+Install the `pytn-cli` package:
 
 ```bash
-pip install "shortpy[sync] @ git+https://github.com/nizarb/pytn#subdirectory=packages/client"
+pip install "pytn-cli[sync] @ git+https://github.com/nizarb/pytn#subdirectory=packages/client"
 ```
 
 ```bash
-export SHORTPY_TOKEN=sp_...
-export SHORTPY_URL=http://localhost:8000  # for your own server; the default is https://py.tn
-shortpy shorten https://example.com/a/long/path --slug demo
-shortpy set demo https://example.com/new
-shortpy list
-shortpy delete demo
+export PYTN_TOKEN=sp_...
+export PYTN_URL=http://localhost:8000  # for your own server; the default is https://py.tn
+pytn shorten https://example.com/a/long/path --slug demo
+pytn set demo https://example.com/new
+pytn list
+pytn delete demo
 ```
 
 ```python
-from shortpy import shorten
+from pytn_cli import shorten
 
 print(shorten("https://example.com/a/long/path"))
 ```
@@ -84,7 +84,7 @@ links:
   chat: https://example.com/community
 ```
 
-Sync them with `shortpy sync links.yaml`, or on every push:
+Sync them with `pytn sync links.yaml`, or on every push:
 
 ```yaml
 name: Sync links
@@ -100,7 +100,7 @@ jobs:
       - uses: nizarb/pytn@main
         with:
           server: https://links.example.com
-          token: ${{ secrets.SHORTPY_TOKEN }}
+          token: ${{ secrets.PYTN_TOKEN }}
 ```
 
 - A sync applies completely or not at all.

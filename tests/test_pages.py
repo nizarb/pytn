@@ -51,7 +51,7 @@ def test_api_errors_stay_json(anon):
 
 
 def test_disabled_link_page(api, anon, app, tmp_path):
-    from shortpy_server.store import Store
+    from pytn_server.store import Store
 
     api.put("/api/links/x", json={"url": "https://example.com"})
     Store(str(tmp_path / "test.db")).set_disabled("x", True)

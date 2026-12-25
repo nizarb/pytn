@@ -59,7 +59,7 @@ def extract_links(info: dict) -> dict[str, str]:
 class PackageResolver:
     def __init__(self, client: httpx.Client | None = None) -> None:
         self._client = client or httpx.Client(
-            timeout=5, headers={"User-Agent": f"shortpy-server/{__version__}"}
+            timeout=5, headers={"User-Agent": f"pytn-server/{__version__}"}
         )
         self._cache: dict[str, tuple[float, dict[str, str] | None]] = {}
         self._lock = threading.Lock()

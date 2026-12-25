@@ -1,7 +1,7 @@
 # Releasing
 
-1. Set the same version in `packages/client/src/shortpy/__init__.py` and
-   `packages/server/src/shortpy_server/__init__.py`, and date it in `CHANGELOG.md`.
+1. Set the same version in `packages/client/src/pytn_cli/__init__.py` and
+   `packages/server/src/pytn_server/__init__.py`, and date it in `CHANGELOG.md`.
 2. Merge to `main` and wait for CI to pass.
 3. Build and check:
 

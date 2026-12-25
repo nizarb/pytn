@@ -3,7 +3,7 @@ requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
 
 [project]
-name = "shortpy-server"
+name = "pytn-server"
 dynamic = ["version"]
 description = "The server behind py.tn: short links for Python developers"
 readme = "README.md"
@@ -32,7 +32,7 @@ Changelog = "https://github.com/nizarb/pytn/blob/main/CHANGELOG.md"
 Issues = "https://github.com/nizarb/pytn/issues"
 
 [project.scripts]
-shortpy-server = "shortpy_server.cli:main"
+pytn-server = "pytn_server.cli:main"
 
 [tool.hatch.version]
-path = "src/shortpy_server/__init__.py"
+path = "src/pytn_server/__init__.py"

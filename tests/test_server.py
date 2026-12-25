@@ -1,5 +1,5 @@
 import pytest
-from shortpy_server.store import Store
+from pytn_server.store import Store
 
 
 def test_create_follow_and_count(api, anon):

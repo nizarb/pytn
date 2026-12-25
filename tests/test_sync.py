@@ -1,9 +1,9 @@
 import sqlite3
 
 import pytest
-from shortpy import ShortpyError
-from shortpy.linkfile import read_links
-from shortpy_server.store import MIGRATIONS, Store
+from pytn_cli import PytnError
+from pytn_cli.linkfile import read_links
+from pytn_server.store import MIGRATIONS, Store
 
 
 def sync(api, links, **options):
@@ -66,7 +66,7 @@ def test_read_links(tmp_path):
 def test_read_links_rejects(tmp_path, text):
     path = tmp_path / "links.yaml"
     path.write_text(text)
-    with pytest.raises(ShortpyError):
+    with pytest.raises(PytnError):
         read_links(str(path))
 
 

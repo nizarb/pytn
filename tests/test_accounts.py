@@ -10,12 +10,12 @@ from urllib.parse import parse_qs, urlsplit
 import httpx
 import pytest
 from fastapi.testclient import TestClient
-from shortpy_server import store as store_module
-from shortpy_server.app import create_app
-from shortpy_server.cli import main
-from shortpy_server.config import Settings
-from shortpy_server.plans import Plan
-from shortpy_server.store import MIGRATIONS, Store
+from pytn_server import store as store_module
+from pytn_server.app import create_app
+from pytn_server.cli import main
+from pytn_server.config import Settings
+from pytn_server.plans import Plan
+from pytn_server.store import MIGRATIONS, Store
 
 BASE = "https://sho.rt"
 SECRET = "test-webhook-secret"
@@ -106,7 +106,7 @@ def webhook(client, status="active", at="2026-01-01T00:00:00Z", **changes):
 
 def test_sign_in_and_out(app, alice, store):
     assert "alice" in alice.get("/app").text
-    cookie = alice.cookies.get("shortpy_session")
+    cookie = alice.cookies.get("pytn_session")
     assert post(alice, "/app/logout").status_code == 303
     assert store.session_account(cookie) is None
     assert "Sign in with GitHub" in alice.get("/app").text
@@ -250,7 +250,7 @@ def test_upgrade_page(alice, anon):
 def test_suspension(app, alice, anon, store, settings, monkeypatch, capsys):
     client = token_client(app, alice)
     client.put("/api/links/x", json={"url": "https://example.com"})
-    monkeypatch.setenv("SHORTPY_DB", settings.db_path)
+    monkeypatch.setenv("PYTN_DB", settings.db_path)
     assert main(["account", "suspend", "Alice"]) == 0
     assert anon.get("/x").status_code == 410
     assert client.get("/api/links").status_code == 403
@@ -310,7 +310,7 @@ def test_token_survives_upgrade(tmp_path):
 
 
 def test_invite_only(settings, tmp_path, monkeypatch, capsys):
-    monkeypatch.setenv("SHORTPY_DB", settings.db_path)
+    monkeypatch.setenv("PYTN_DB", settings.db_path)
     settings = dataclasses.replace(settings, signups="invite")
     app = create_app(settings, http=httpx.Client(transport=httpx.MockTransport(github)))
     store = Store(settings.db_path)
@@ -324,7 +324,7 @@ def test_invite_only(settings, tmp_path, monkeypatch, capsys):
     browser, response = sign_in("alice")
     assert response.status_code == 403
     assert "alice hasn't been invited" in response.text
-    assert "shortpy_session" not in browser.cookies
+    assert "pytn_session" not in browser.cookies
     assert store.list_accounts() == []
 
     assert main(["account", "invite", "@Alice"]) == 0
@@ -348,7 +348,7 @@ def test_invite_only(settings, tmp_path, monkeypatch, capsys):
 
 def test_signups_setting(monkeypatch):
     assert Settings().signups == "invite"
-    monkeypatch.setenv("SHORTPY_SIGNUPS", "open")
+    monkeypatch.setenv("PYTN_SIGNUPS", "open")
     assert Settings.from_env().signups == "open"
     with pytest.raises(ValueError, match="SIGNUPS"):
         Settings(signups="everyone")

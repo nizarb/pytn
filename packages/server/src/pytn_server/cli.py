@@ -14,7 +14,7 @@ from .validation import parse_domain, parse_domain_list
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="shortpy-server")
+    parser = argparse.ArgumentParser(prog="pytn-server")
     parser.add_argument("--version", action="version", version=__version__)
     commands = parser.add_subparsers(dest="command", required=True)
 
@@ -64,7 +64,7 @@ def main(argv: list[str] | None = None) -> int:
 
     args = parser.parse_args(argv)
     if args.command == "serve":
-        uvicorn.run("shortpy_server.app:create_app", factory=True, host=args.host, port=args.port)
+        uvicorn.run("pytn_server.app:create_app", factory=True, host=args.host, port=args.port)
         return 0
 
     store = Store(Settings.from_env().db_path)

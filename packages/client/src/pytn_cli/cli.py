@@ -2,16 +2,16 @@ import argparse
 import sys
 
 from . import __version__
-from .client import Client, ShortpyError
+from .client import Client, PytnError
 from .linkfile import read_links
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        prog="shortpy", description="Set SHORTPY_TOKEN to authenticate."
+        prog="pytn", description="Set PYTN_TOKEN to authenticate."
     )
     parser.add_argument("--version", action="version", version=__version__)
-    parser.add_argument("--server", help="server address (default: $SHORTPY_URL, or https://py.tn)")
+    parser.add_argument("--server", help="server address (default: $PYTN_URL, or https://py.tn)")
     commands = parser.add_subparsers(dest="command", required=True)
 
     shorten = commands.add_parser("shorten", help="create a short link")
@@ -47,7 +47,7 @@ def main(argv: list[str] | None = None) -> int:
             _print_sync(result, args.dry_run)
         else:
             client.delete(args.slug)
-    except ShortpyError as exc:
+    except PytnError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
     return 0
