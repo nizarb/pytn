@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}{{ heading }} - {{ site }}{% endblock %}
+{% block meta %}<meta name="robots" content="noindex">{% endblock %}
+{% block body %}
+<div class="narrow">
+<h1>{{ heading }}</h1>
+<p class="lead">{{ message }}</p>
+<p class="actions">
+{% if package %}<a class="button primary" href="/p/{{ package | urlencode }}">See {{ package }} on PyPI</a>{% endif %}
+<a class="button" href="/">Go to {{ site }}</a>
+</p>
+</div>
+{% endblock %}

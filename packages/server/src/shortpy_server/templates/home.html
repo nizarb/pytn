@@ -1,13 +1,47 @@
 {% extends "base.html" %}
+{% block title %}{{ site }}: short links for Python developers{% endblock %}
+{% block meta %}<meta name="description" content="Short links to the docs, source, changelog or issues of any Python package.">{% endblock %}
 {% block body %}
-<h1>shortpy</h1>
-<p>Short links for developers.</p>
-<ul>
-<li><a href="/p/fastapi">/p/fastapi</a>: PyPI page</li>
-<li><a href="/p/fastapi/docs">/p/fastapi/docs</a>: documentation</li>
-<li><a href="/p/fastapi/source">/p/fastapi/source</a>: source code</li>
-</ul>
-{% if accounts %}<p><a href="/app">Sign in</a></p>{% endif %}
-<p><a href="/api/docs">API docs</a></p>
-{% if abuse_contact %}<p>Report abuse: {{ abuse_contact }}</p>{% endif %}
+<section class="hero">
+<h1>Straight to any Python package’s docs</h1>
+<p class="lead">Name a package and pick where to go. {{ site }} looks up the address on PyPI, so the link follows when a project moves its docs.</p>
+
+<form id="builder" class="door" data-base="{{ base_url }}">
+<div class="address">
+<span>{{ site }}/p/</span><input name="name" value="fastapi" placeholder="fastapi" aria-label="Package name" maxlength="128" autocomplete="off" autocapitalize="none" spellcheck="false"><span id="ending">/docs</span>
+</div>
+<fieldset class="targets">
+<legend>Go to</legend>
+{% for value, label in [("docs", "Docs"), ("source", "Source"), ("changelog", "Changelog"), ("issues", "Issues"), ("home", "Homepage"), ("", "PyPI page")] %}
+<label><input type="radio" name="target" value="{{ value }}"{% if value == "docs" %} checked{% endif %}><span>{{ label }}</span></label>
+{% endfor %}
+</fieldset>
+<div class="actions" id="buttons" hidden>
+<button type="button" class="primary" id="copy" data-copy="">Copy link</button>
+<button>Open it</button>
+</div>
+<noscript>Put the package name in the address, for example <a href="/p/fastapi/docs">{{ site }}/p/fastapi/docs</a>.</noscript>
+</form>
+</section>
+
+<div class="pair">
+<section>
+<h2>Keep your own links in Git</h2>
+<p class="muted">List them in a YAML file, and a GitHub Action updates {{ site }} on every push. You can also use the API or the command line.</p>
+<pre class="snippet">links:
+  docs: https://example.com/docs
+  chat: https://example.com/community</pre>
+<p>{% if accounts %}<a class="button primary" href="/app">{% if invite_only %}Sign in{% else %}Create your links{% endif %}</a>{% endif %}
+<a class="button" href="{{ repository }}#links-as-code">See how it works</a></p>
+{% if accounts and invite_only %}<p class="muted">Accounts are by invitation for now.</p>{% endif %}
+</section>
+<section>
+<h2>Or run it on your own domain</h2>
+<p class="muted">The whole service is open source. It’s one container and one SQLite file.</p>
+<pre class="snippet">git clone {{ repository }}
+cd pytn
+docker compose up -d --build</pre>
+<p><a class="button" href="{{ repository }}#run-a-server">Setup guide</a></p>
+</section>
+</div>
 {% endblock %}

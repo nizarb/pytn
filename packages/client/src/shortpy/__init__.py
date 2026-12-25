@@ -1,4 +1,4 @@
-"""Python client for shortpy short links."""
+"""Python client for py.tn short links."""
 
 from .client import Client, ShortpyError, shorten
 

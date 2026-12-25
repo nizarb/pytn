@@ -1,8 +1,11 @@
-# shortpy
+# py.tn
 
-Self-hosted short links for developers, with an API, a CLI and smart links to Python packages.
+Open-source short links for Python developers, with an API, a CLI and smart links to Python
+packages. Use it at [py.tn](https://py.tn) or run it on your own domain.
 
-> Early development. Not published to PyPI yet.
+py.tn is the product. Its Python packages are named `shortpy` (CLI and client) and `shortpy-server`.
+
+> Early development. The packages aren't on PyPI yet.
 
 ## Package links
 
@@ -50,6 +53,12 @@ reverse proxy and read [Running a public server](docs/public-server.md).
 
 ## Create links
 
+Install the `shortpy` package:
+
+```bash
+pip install "shortpy[sync] @ git+https://github.com/nizarb/pytn#subdirectory=packages/client"
+```
+
 ```bash
 export SHORTPY_URL=http://localhost:8000 SHORTPY_TOKEN=sp_...
 shortpy shorten https://example.com/a/long/path --slug demo
@@ -74,7 +83,7 @@ links:
   chat: https://example.com/community
 ```
 
-Sync them with `pip install 'shortpy[sync]'` and `shortpy sync links.yaml`, or on every push:
+Sync them with `shortpy sync links.yaml`, or on every push:
 
 ```yaml
 name: Sync links
@@ -108,4 +117,4 @@ ruff check . && pytest
 
 The server (`packages/server`) is AGPL-3.0-only. The CLI and client (`packages/client`) are MIT.
 
-shortpy is not affiliated with the Python Software Foundation or PyPI.
+py.tn is not affiliated with the Python Software Foundation or PyPI.

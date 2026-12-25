@@ -1,5 +1,7 @@
 # Running a public server
 
+The site takes its name from `SHORTPY_BASE_URL`, so yours shows your own domain.
+
 Run one server process. Rate limits are kept in memory and data is in a single SQLite file, so
 back up that file.
 

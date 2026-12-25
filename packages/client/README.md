@@ -1,6 +1,6 @@
 # shortpy
 
-CLI and dependency-free Python client for a shortpy server. Licensed under MIT.
+CLI and dependency-free Python client for [py.tn](https://py.tn) and self-hosted servers. Licensed under MIT.
 
 ```python
 from shortpy import Client

@@ -3,25 +3,34 @@
 import hmac
 from collections.abc import Callable
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Annotated
 
 import httpx
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request, Response
+from fastapi.exception_handlers import http_exception_handler
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import __version__
 from .config import Settings
 from .packages import LABELS, PackageNotFound, PackageResolver, PyPIUnavailable, pypi_url
+from .pages import Pages
 from .ratelimit import RateLimiter, client_key
 from .store import Conflict, QuotaExceeded, Store
 from .validation import check_slug, check_url, host_of
 from .web import create_router
 
-TEMPLATES = Jinja2Templates(Path(__file__).parent / "templates")
+HEADINGS = {
+    400: "That didn't work",
+    403: "You can't do that",
+    404: "Nothing here",
+    405: "Nothing here",
+    410: "This link has been disabled",
+    429: "Too many requests",
+    502: "Something isn't answering",
+}
 
 
 @dataclass(frozen=True)
@@ -80,15 +89,44 @@ def create_app(
     settings = settings or Settings.from_env()
     store = Store(settings.db_path)
     resolver = resolver or PackageResolver()
+    pages = Pages(settings)
     limiter = RateLimiter()
     bearer = HTTPBearer(auto_error=False)
     app = FastAPI(
-        title="shortpy",
+        title=f"{pages.site} API",
         version=__version__,
         docs_url="/api/docs",
         redoc_url=None,
         openapi_url="/api/openapi.json",
     )
+
+    app.mount("/-", pages.assets)
+
+    @app.exception_handler(StarletteHTTPException)
+    async def show_error(request: Request, exc: StarletteHTTPException) -> Response:
+        """Give people a page and programs JSON."""
+        path = request.url.path
+        wants_page = "text/html" in request.headers.get("accept", "")
+        if exc.status_code < 400 or not wants_page or path.startswith("/api/"):
+            return await http_exception_handler(request, exc)
+        heading = HEADINGS.get(exc.status_code, "Something went wrong")
+        message = str(exc.detail)
+        package = None
+        if path.startswith("/p/"):
+            # The package exists, but doesn't list this link.
+            if message.startswith("this package"):
+                package = path.split("/")[2]
+        elif exc.status_code == 404:
+            heading = "This link doesn't exist"
+            message = "check the address for typos, or ask whoever shared it"
+        message = message[:1].upper() + message[1:].rstrip(".") + "."
+        return pages.render(
+            request,
+            "error.html",
+            {"heading": heading, "message": message, "package": package},
+            exc.status_code,
+            {"Cache-Control": "no-store", **(exc.headers or {})},
+        )
 
     def limit(group: str, per_minute: int) -> Callable[[Request], None]:
         def check(request: Request) -> None:
@@ -156,11 +194,7 @@ def create_app(
         "/", methods=["GET", "HEAD"], response_class=HTMLResponse, include_in_schema=False
     )
     def home(request: Request) -> Response:
-        return TEMPLATES.TemplateResponse(
-            request,
-            "home.html",
-            {"accounts": settings.accounts_enabled, "abuse_contact": settings.abuse_contact},
-        )
+        return pages.render(request, "home.html")
 
     @app.api_route("/healthz", methods=["GET", "HEAD"], include_in_schema=False)
     def healthz() -> dict:
@@ -237,7 +271,7 @@ def create_app(
             create_router(
                 settings,
                 store,
-                TEMPLATES,
+                pages,
                 check_destination,
                 limit("app", settings.rate_api),
                 http,

@@ -1,9 +1,9 @@
-name: Sync shortpy links
-description: Make a shortpy server match a YAML links file
+name: Sync py.tn links
+description: Make py.tn, or your own server, match a YAML links file
 inputs:
   server:
-    description: Address of the shortpy server
-    required: true
+    description: Address of the server
+    default: https://py.tn
   token:
     description: API token with write access. Store it as a secret.
     required: true

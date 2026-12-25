@@ -142,7 +142,10 @@ def test_forms_need_same_origin(alice):
 
 def test_dashboard_links(alice, anon):
     url = "https://example.com/?q=<script>"
-    assert post(alice, "/app/links", url=url, slug="mine").status_code == 303
+    created = post(alice, "/app/links", url=url, slug="mine")
+    assert created.headers["location"] == "/app?created=mine"
+    assert "Your link is ready" in alice.get("/app?created=mine").text
+    assert "Your link is ready" not in alice.get("/app?created=other").text
     page = alice.get("/app")
     assert "&lt;script&gt;" in page.text and "?q=<script>" not in page.text
     assert "default-src 'none'" in page.headers["content-security-policy"]
@@ -237,7 +240,7 @@ def test_webhook_rejects_forgeries(alice, anon, store):
 
 def test_upgrade_page(alice, anon):
     page = alice.get("/app/upgrade")
-    assert '"price": "pri_pro"' in page.text and '"sandbox": true' in page.text
+    assert 'data-price="pri_pro"' in page.text and 'data-sandbox="true"' in page.text
     webhook(anon)
     assert alice.get("/app/upgrade").status_code == 303
     assert "https://portal.example" in alice.get("/app").text
@@ -348,3 +351,19 @@ def test_signups_setting(monkeypatch):
     assert Settings.from_env().signups == "open"
     with pytest.raises(ValueError, match="SIGNUPS"):
         Settings(signups="everyone")
+
+
+def test_change_destination(app, alice, sign_in, anon):
+    post(alice, "/app/links", url="https://example.com", slug="mine")
+    new = {"slug": "mine", "url": "https://example.org"}
+    assert post(sign_in("bob"), "/app/links/update", **new).status_code == 404
+    assert anon.get("/mine").headers["location"] == "https://example.com"
+    assert post(alice, "/app/links/update", slug="mine", url="nope").status_code == 422
+    assert post(alice, "/app/links/update", slug="new", url=new["url"]).status_code == 404
+    assert post(alice, "/app/links/update", **new).status_code == 200
+    assert anon.get("/mine").headers["location"] == "https://example.org"
+
+
+def test_mistakes_keep_what_was_typed(alice):
+    page = post(alice, "/app/links", url="https://example.com/x", slug="api").text
+    assert 'value="https://example.com/x"' in page and 'value="api"' in page

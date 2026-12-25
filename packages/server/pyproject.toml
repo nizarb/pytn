@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "shortpy-server"
 version = "0.1.0"
-description = "Self-hosted short links for developers, with built-in PyPI package links"
+description = "The server behind py.tn: short links for Python developers"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "AGPL-3.0-only"

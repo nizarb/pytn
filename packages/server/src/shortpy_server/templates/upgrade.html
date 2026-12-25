@@ -1,25 +1,14 @@
 {% extends "base.html" %}
-{% block title %}Upgrade - shortpy{% endblock %}
+{% block title %}Upgrade to Pro - {{ site }}{% endblock %}
 {% block body %}
+<div class="narrow">
 <h1>Upgrade to Pro</h1>
-<p id="status">Opening checkout. Payments are handled by Paddle.</p>
-<p><button id="open">Open checkout</button> <a href="/app">Back to your links</a></p>
-<script src="https://cdn.paddle.com/paddle/v2/paddle.js"></script>
-<script>
-const checkout = {{ checkout | tojson }};
-const status = document.getElementById("status");
-if (window.Paddle) {
-  if (checkout.sandbox) Paddle.Environment.set("sandbox");
-  Paddle.Initialize({ token: checkout.token });
-  const open = () => Paddle.Checkout.open({
-    items: [{ priceId: checkout.price, quantity: 1 }],
-    customData: { account_id: checkout.account },
-    settings: { successUrl: checkout.success },
-  });
-  document.getElementById("open").addEventListener("click", open);
-  open();
-} else {
-  status.textContent = "Checkout could not load. Check any content blockers and reload.";
-}
-</script>
+<p class="lead" id="status">Opening checkout. Paddle handles the payment.</p>
+<p class="actions"><button class="primary" id="open">Open checkout</button> <a class="button" href="/app">Back to your links</a></p>
+</div>
+{% endblock %}
+{% block scripts %}
+<div id="checkout" hidden{% for key, value in checkout.items() %} data-{{ key }}="{{ value }}"{% endfor %}></div>
+<script src="https://cdn.paddle.com/paddle/v2/paddle.js" defer></script>
+<script src="/-/checkout.js?v={{ version }}" defer></script>
 {% endblock %}

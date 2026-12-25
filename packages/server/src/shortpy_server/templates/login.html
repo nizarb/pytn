@@ -1,12 +1,13 @@
 {% extends "base.html" %}
-{% block title %}Sign in - shortpy{% endblock %}
+{% block title %}Sign in to {{ site }}{% endblock %}
 {% block body %}
-<h1>shortpy</h1>
+<div class="narrow">
+<h1>Sign in to {{ site }}</h1>
 {% if refused %}
-<p class="box error" role="alert">{{ refused }} hasn't been invited yet, so no account was created.</p>
+<p class="note error" role="alert">{{ refused }} hasn't been invited yet, so no account was created.</p>
 {% endif %}
-<p>Sign in to create and manage short links.{% if invite_only %} Accounts are by invitation for now.{% endif %}</p>
-<p><a href="/app/login">Sign in with GitHub</a></p>
-<p>We store your GitHub ID and username. We don't ask for access to your email or repositories.</p>
-{% if abuse_contact %}<p>Report abuse: {{ abuse_contact }}</p>{% endif %}
+<p class="lead">Create short links, see their clicks and get API tokens.{% if invite_only %} Accounts are by invitation for now.{% endif %}</p>
+<p class="actions"><a class="button primary" href="/app/login">Sign in with GitHub</a></p>
+<p class="muted">We store your GitHub ID and username. We don't ask for access to your email or repositories.</p>
+</div>
 {% endblock %}

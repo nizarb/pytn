@@ -12,11 +12,11 @@ import httpx
 from fastapi import APIRouter, Cookie, Depends, Form, HTTPException, Query, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse
-from fastapi.templating import Jinja2Templates
 
 from . import __version__
 from .billing import parse_event, verify_signature
 from .config import Settings
+from .pages import Pages
 from .store import SESSION_DAYS, Conflict, QuotaExceeded, Store
 from .validation import check_slug
 
@@ -29,10 +29,6 @@ HEADERS = {
     "Referrer-Policy": "same-origin",
     "X-Content-Type-Options": "nosniff",
 }
-CSP = (
-    "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; "
-    "base-uri 'none'; frame-ancestors 'none'"
-)
 # Paddle's checkout loads its own scripts and frames.
 CHECKOUT_CSP = "base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
 
@@ -42,7 +38,7 @@ CHECKOUT_CSP = "base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
 def create_router(
     settings: Settings,
     store: Store,
-    templates: Jinja2Templates,
+    site: Pages,
     check_destination: Callable[[str], str],
     limit: Callable[[Request], None],
     http: httpx.Client | None = None,
@@ -92,33 +88,16 @@ def create_router(
             "links": links[:PAGE_SIZE],
             "link_count": store.count_links(account["id"]),
             "tokens": store.list_tokens(account["id"]),
-            "base_url": settings.base_url,
             "billing": settings.billing_enabled,
             "portal_url": settings.paddle_portal_url,
             "previous": max(offset - PAGE_SIZE, 0) if offset else None,
             "next": offset + PAGE_SIZE if len(links) > PAGE_SIZE else None,
             **extra,
         }
-        return templates.TemplateResponse(
-            request,
-            "dashboard.html",
-            context,
-            status_code=status,
-            headers={**HEADERS, "Content-Security-Policy": CSP},
-        )
+        return site.render(request, "dashboard.html", context, status, HEADERS)
 
     def login_page(request: Request, status: int = 200, refused: str | None = None) -> Response:
-        return templates.TemplateResponse(
-            request,
-            "login.html",
-            {
-                "invite_only": settings.signups == "invite",
-                "refused": refused,
-                "abuse_contact": settings.abuse_contact,
-            },
-            status_code=status,
-            headers={**HEADERS, "Content-Security-Policy": CSP},
-        )
+        return site.render(request, "login.html", {"refused": refused}, status, HEADERS)
 
     @pages.get("")
     def home(
@@ -126,11 +105,16 @@ def create_router(
         session: Annotated[str | None, Cookie(alias=SESSION_COOKIE)] = None,
         offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
         upgraded: bool = False,
+        created: str = "",
     ) -> Response:
         if not session or store.session_account(session) is None:
             return login_page(request)
+        account = current_account(session)
+        link = store.get_link(created) if created else None
+        if link is None or link["account_id"] != account["id"]:
+            created = ""
         notice = "Payment received. Your plan updates within a minute." if upgraded else None
-        return dashboard(request, current_account(session), offset=offset, notice=notice)
+        return dashboard(request, account, offset=offset, notice=notice, created=created)
 
     @pages.get("/login")
     def login() -> Response:
@@ -208,15 +192,33 @@ def create_router(
         url: Annotated[str, Form()] = "",
         slug: Annotated[str, Form()] = "",
     ) -> Response:
+        url, slug = url.strip(), slug.strip()
+        # Shown again after a mistake, so nothing has to be retyped.
+        form = {"form_url": url, "form_slug": slug}
         try:
-            check_destination(url.strip())
-            slug = check_slug(slug.strip()) if slug.strip() else ""
-            store.create_link(url.strip(), slug or None, account["id"])
+            check_destination(url)
+            link = store.create_link(url, check_slug(slug) if slug else None, account["id"])
         except Conflict:
-            return dashboard(request, account, 409, error=f"'{slug}' is already in use")
+            return dashboard(request, account, 409, error=f"'{slug}' is already in use", **form)
         except (ValueError, QuotaExceeded) as exc:
+            return dashboard(request, account, 422, error=str(exc), **form)
+        return RedirectResponse(f"/app?created={link['slug']}", status_code=303, headers=HEADERS)
+
+    @pages.post("/links/update")
+    def update_link(
+        request: Request,
+        account: Account,
+        slug: Annotated[str, Form()] = "",
+        url: Annotated[str, Form()] = "",
+    ) -> Response:
+        link = store.get_link(slug)
+        if link is None or link["account_id"] != account["id"]:
+            return dashboard(request, account, 404, error="that link no longer exists")
+        try:
+            store.put_link(slug, check_destination(url.strip()), account["id"])
+        except (ValueError, Conflict, QuotaExceeded) as exc:
             return dashboard(request, account, 422, error=str(exc))
-        return back()
+        return dashboard(request, account, notice=f"{site.site}/{slug} has a new destination.")
 
     @pages.post("/links/delete")
     def delete_link(
@@ -271,18 +273,14 @@ def create_router(
             if store.has_paid_subscription(account["id"]):
                 return back()
             checkout = {
-                "sandbox": settings.paddle_client_token.startswith("test_"),
+                "sandbox": str(settings.paddle_client_token.startswith("test_")).lower(),
                 "token": settings.paddle_client_token,
                 "price": settings.paddle_price_id,
                 "account": str(account["id"]),
                 "success": f"{settings.base_url}/app?upgraded=true",
             }
-            return templates.TemplateResponse(
-                request,
-                "upgrade.html",
-                {"checkout": checkout},
-                headers={**HEADERS, "Content-Security-Policy": CHECKOUT_CSP},
-            )
+            headers = {**HEADERS, "Content-Security-Policy": CHECKOUT_CSP}
+            return site.render(request, "upgrade.html", {"checkout": checkout}, headers=headers)
 
         # Paddle calls this, so it has a signature check instead of the page checks.
         @router.post("/app/webhooks/paddle")
