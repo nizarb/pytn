@@ -37,6 +37,12 @@ Blocking a domain also stops existing links to it. An import accepts one domain 
 or hosts-file format, and replaces the previous import with the same `--source`. No blocklist is
 included, so choose a feed whose license fits your use and import it on a schedule.
 
+## Privacy and terms
+
+Write your own as Markdown files, then set `PYTN_PRIVACY_FILE` and `PYTN_TERMS_FILE` to their paths. They
+appear at `/privacy` and `/terms`, with links in the footer and on the sign-in page. Restart the server
+after changing them. In Docker, mount the files into the container.
+
 ## Hosted accounts
 
 Off by default. Accounts let other people sign in with GitHub, by email, or either, and manage their own links. Both need an `https://`

@@ -10,6 +10,9 @@ class Settings:
     db_path: str = "pytn.db"
     admin_token: str | None = None
     abuse_contact: str | None = None
+    # Markdown files to show at /privacy and /terms.
+    privacy_file: str = ""
+    terms_file: str = ""
     # Requests per minute for each client address. 0 turns a limit off.
     rate_redirects: int = 300
     rate_packages: int = 60
@@ -76,6 +79,8 @@ class Settings:
             db_path=os.environ.get("PYTN_DB", cls.db_path),
             admin_token=os.environ.get("PYTN_ADMIN_TOKEN") or None,
             abuse_contact=os.environ.get("PYTN_ABUSE_CONTACT") or None,
+            privacy_file=os.environ.get("PYTN_PRIVACY_FILE", ""),
+            terms_file=os.environ.get("PYTN_TERMS_FILE", ""),
             rate_redirects=int(os.environ.get("PYTN_RATE_REDIRECTS", cls.rate_redirects)),
             rate_packages=int(os.environ.get("PYTN_RATE_PACKAGES", cls.rate_packages)),
             rate_api=int(os.environ.get("PYTN_RATE_API", cls.rate_api)),

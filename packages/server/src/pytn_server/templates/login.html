@@ -21,5 +21,8 @@
 </form>
 {% endif %}
 <p class="muted">{% if github %}With GitHub, we store your ID and username, and don't ask for access to your email or repositories.{% endif %}{% if email %} With email, we store only your address, and there's no password.{% endif %}</p>
+{% if has_terms or has_privacy %}
+<p class="muted">{% if has_terms %}By signing in, you agree to the <a href="/terms">terms of use</a>.{% endif %}{% if has_privacy %} Read <a href="/privacy">how we handle your data</a>.{% endif %}</p>
+{% endif %}
 </div>
 {% endblock %}

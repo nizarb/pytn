@@ -166,6 +166,16 @@ meter { width: min(100%, 22rem); height: .8rem; display: block; margin: .25rem 0
 .narrow h1 { font-size: clamp(1.75rem, 5vw, 2.5rem); }
 .narrow .actions { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1.5rem; }
 
+/* Privacy and terms */
+.document { padding-block: clamp(1.5rem, 5vw, 3.5rem) 0; }
+.document h1 { font-size: clamp(1.75rem, 5vw, 2.5rem); }
+.document h2 { margin-top: 2.5rem; }
+.document ul { max-width: 62ch; padding-left: 1.25rem; }
+.document li { margin-bottom: .4rem; }
+.document table { width: 100%; margin: 0 0 1.25rem; border-collapse: collapse; }
+.document th, .document td { padding: .6rem .75rem .6rem 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.document td { overflow-wrap: anywhere; }
+
 @media (max-width: 42rem) {
   .create { grid-template-columns: 1fr; }
   .row { grid-template-columns: minmax(0, 1fr) auto; }

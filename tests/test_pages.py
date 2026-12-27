@@ -1,6 +1,9 @@
 import re
 
 import pytest
+from fastapi.testclient import TestClient
+from pytn_server.app import create_app
+from pytn_server.config import Settings
 
 HTML = {"Accept": "text/html,*/*"}
 
@@ -69,3 +72,37 @@ def test_api_docs_use_no_other_sites(anon):
     assert all(anon.get(path).status_code == 200 for path in paths)
     policy = page.headers["content-security-policy"]
     assert "default-src 'none'" in policy and "http" not in policy
+
+
+def test_privacy_and_terms(tmp_path):
+    table = "| A | B |\n|---|---|\n| é | <script>x</script> |\n"
+    (tmp_path / "p.md").write_text(f"# Privacy\n\n{table}", encoding="utf-8")
+    (tmp_path / "t.md").write_text("# Terms\n")
+    settings = Settings(
+        "https://sho.rt",
+        str(tmp_path / "test.db"),
+        privacy_file=str(tmp_path / "p.md"),
+        terms_file=str(tmp_path / "t.md"),
+        github_client_id="id",
+        github_client_secret="secret",
+    )
+    client = TestClient(create_app(settings))
+    page = client.get("/privacy").text
+    assert "<td>é</td>" in page and "<script>x" not in page
+    assert "<title>Terms of use - sho.rt</title>" in client.get("/terms").text
+    for path in ("/", "/app"):
+        assert 'href="/privacy"' in client.get(path).text
+        assert 'href="/terms"' in client.get(path).text
+
+
+def test_no_privacy_or_terms_by_default(anon, api):
+    assert anon.get("/privacy").status_code == 404
+    assert "/privacy" not in anon.get("/").text
+    # Reserved, so nobody can pose as the site's own pages.
+    body = {"url": "https://example.com"}
+    assert api.put("/api/links/privacy", json=body).status_code == 422
+
+
+def test_missing_document_stops_the_server(tmp_path):
+    with pytest.raises(FileNotFoundError):
+        create_app(Settings(db_path=str(tmp_path / "t.db"), terms_file=str(tmp_path / "no.md")))

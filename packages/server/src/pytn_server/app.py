@@ -104,6 +104,16 @@ def create_app(
 
     app.mount("/-", pages.assets)
 
+    def add_document(name: str) -> None:
+        title, content = pages.documents[name]
+
+        @app.api_route(f"/{name}", methods=["GET", "HEAD"], include_in_schema=False)
+        def document(request: Request) -> Response:
+            return pages.render(request, "document.html", {"title": title, "content": content})
+
+    for name in pages.documents:
+        add_document(name)
+
     @app.api_route("/api/docs", methods=["GET", "HEAD"], include_in_schema=False)
     def api_docs(request: Request) -> Response:
         return pages.render(request, "docs.html", headers={"Content-Security-Policy": DOCS_CSP})

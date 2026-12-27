@@ -7,6 +7,7 @@ from urllib.parse import urlsplit
 from fastapi import Request, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from markdown_it import MarkdownIt
 
 from .config import Settings
 
@@ -54,7 +55,19 @@ class Pages:
             invite_only=settings.signups == "invite",
             abuse_contact=settings.abuse_contact,
             repository=REPOSITORY,
+            has_privacy=bool(settings.privacy_file),
+            has_terms=bool(settings.terms_file),
         )
+        # Read once, so a missing file stops the server from starting.
+        markdown = MarkdownIt("commonmark", {"html": False}).enable("table")
+        self.documents = {
+            name: (title, markdown.render(Path(file).read_text(encoding="utf-8")))
+            for name, title, file in (
+                ("privacy", "Privacy", settings.privacy_file),
+                ("terms", "Terms of use", settings.terms_file),
+            )
+            if file
+        }
 
     def render(
         self,

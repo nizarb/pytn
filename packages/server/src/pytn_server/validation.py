@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 import idna
 
 SLUG_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
-RESERVED_SLUGS = {"api", "app", "p", "healthz"}
+RESERVED_SLUGS = {"api", "app", "p", "healthz", "privacy", "terms"}
 MAX_URL_LENGTH = 2048
 
 
