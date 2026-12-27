@@ -17,6 +17,13 @@ CSP = (
     "form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
 )
 
+# Swagger UI sets styles from its script, embeds its icons and calls the API.
+DOCS_CSP = (
+    "default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; "
+    "img-src 'self' data:; connect-src 'self'; form-action 'self'; base-uri 'none'; "
+    "frame-ancestors 'none'"
+)
+
 
 class Assets(StaticFiles):
     """Files that browsers can keep, because their address changes with their content."""

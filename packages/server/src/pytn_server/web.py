@@ -344,7 +344,8 @@ def create_router(
         request: Request, account: Account, confirm: Annotated[str, Form()] = ""
     ) -> Response:
         if confirm.strip().lower() != account["login"].lower():
-            return dashboard(request, account, 422, error="type your GitHub username to confirm")
+            error = f"to delete your account, type {account['login']} exactly"
+            return dashboard(request, account, 422, error=error)
         try:
             store.delete_account(account["id"])
         except Conflict:

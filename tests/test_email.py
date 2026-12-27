@@ -223,3 +223,14 @@ def test_mail_failures_are_logged_without_details(settings, monkeypatch, caplog)
     monkeypatch.setattr(mail.smtplib, "SMTP", refuse)
     mail.Mailer(settings).send("a@b.com", "Hi", "Body")
     assert "could not send" in caplog.text and "secret detail" not in caplog.text
+
+
+def test_delete_account_asks_for_the_address(browser, store, outbox):
+    store.invite("ana@example.com")
+    ask(browser, "ana@example.com")
+    confirm(browser, token_in(outbox))
+    page = browser.post("/app/delete-account", data={"confirm": "ana"}, headers=FORM)
+    assert page.status_code == 422
+    assert "type ana@example.com exactly" in page.text and "GitHub username" not in page.text
+    browser.post("/app/delete-account", data={"confirm": "Ana@example.com"}, headers=FORM)
+    assert store.list_accounts() == []

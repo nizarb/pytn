@@ -8,8 +8,8 @@ dynamic = ["version"]
 description = "The server behind py.tn: short links for Python developers"
 readme = "README.md"
 requires-python = ">=3.10"
-license = "AGPL-3.0-only"
-license-files = ["LICENSE"]
+license = "AGPL-3.0-only AND Apache-2.0"
+license-files = ["LICENSE", "src/pytn_server/static/swagger-ui.LICENSE.txt"]
 authors = [{ name = "Nizar B." }]
 keywords = ["short links", "url shortener", "self-hosted", "fastapi"]
 classifiers = [

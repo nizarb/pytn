@@ -58,3 +58,14 @@ def test_disabled_link_page(api, anon, app, tmp_path):
     page = anon.get("/x", headers=HTML)
     assert page.status_code == 410
     assert "example.com" not in page.text
+
+
+def test_api_docs_use_no_other_sites(anon):
+    page = anon.get("/api/docs")
+    assert page.status_code == 200
+    assert "http" not in re.sub(r"<!doctype html>", "", page.text)
+    paths = re.findall(r'(?:src|href)="(/-/[^"]+)"', page.text)
+    assert len(paths) == 4
+    assert all(anon.get(path).status_code == 200 for path in paths)
+    policy = page.headers["content-security-policy"]
+    assert "default-src 'none'" in policy and "http" not in policy

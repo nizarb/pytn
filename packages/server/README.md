@@ -22,4 +22,4 @@ Read [Running a public server](https://github.com/nizarb/pytn/blob/main/docs/pub
 before opening it to others. It covers HTTPS, blocklists, rate limits and accounts. To create links
 from the command line or Python, use [pytn-cli](https://pypi.org/project/pytn-cli/).
 
-AGPL-3.0 licensed. Not affiliated with the Python Software Foundation or PyPI.
+AGPL-3.0 licensed. It includes Swagger UI, which is under Apache-2.0. Not affiliated with the Python Software Foundation or PyPI.

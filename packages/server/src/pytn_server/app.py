@@ -17,7 +17,7 @@ from . import __version__
 from .config import Settings
 from .mail import Mailer
 from .packages import LABELS, PackageNotFound, PackageResolver, PyPIUnavailable, pypi_url
-from .pages import Pages
+from .pages import DOCS_CSP, Pages
 from .ratelimit import RateLimiter, client_key
 from .store import Conflict, QuotaExceeded, Store
 from .validation import check_slug, check_url, host_of
@@ -97,12 +97,16 @@ def create_app(
     app = FastAPI(
         title=f"{pages.site} API",
         version=__version__,
-        docs_url="/api/docs",
+        docs_url=None,  # Served below, without files from other sites.
         redoc_url=None,
         openapi_url="/api/openapi.json",
     )
 
     app.mount("/-", pages.assets)
+
+    @app.api_route("/api/docs", methods=["GET", "HEAD"], include_in_schema=False)
+    def api_docs(request: Request) -> Response:
+        return pages.render(request, "docs.html", headers={"Content-Security-Policy": DOCS_CSP})
 
     @app.exception_handler(StarletteHTTPException)
     async def show_error(request: Request, exc: StarletteHTTPException) -> Response:
