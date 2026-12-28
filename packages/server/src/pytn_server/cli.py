@@ -8,10 +8,11 @@ from pathlib import Path
 import uvicorn
 
 from . import __version__
+from .brands import BRANDS
 from .config import Settings
 from .mail import clean_address
 from .store import Conflict, Store
-from .validation import parse_domain, parse_domain_list
+from .validation import SLUG_PATTERN, parse_domain, parse_domain_list
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -63,6 +64,19 @@ def main(argv: list[str] | None = None) -> int:
         command = actions.add_parser(action, help=text)
         command.add_argument("login", help="GitHub username or email address")
 
+    brand = commands.add_parser("brand", help="manage brand names kept for their owners")
+    actions = brand.add_subparsers(dest="action", required=True)
+    actions.add_parser("list", help="list changes to the built-in names")
+    for action, text in (
+        ("grant", "give a name to its owner's account"),
+        ("reserve", "keep a name for its owner, taking back any grant"),
+        ("release", "let anyone use a name"),
+    ):
+        command = actions.add_parser(action, help=text)
+        command.add_argument("name")
+        if action == "grant":
+            command.add_argument("login", help="GitHub username or email address")
+
     args = parser.parse_args(argv)
     if args.command == "serve":
         uvicorn.run("pytn_server.app:create_app", factory=True, host=args.host, port=args.port)
@@ -92,6 +106,19 @@ def main(argv: list[str] | None = None) -> int:
                 return fail(f"no unused invite for '{args.login}'")
         elif not store.set_suspended(args.login, args.action == "suspend"):
             return fail(f"no account named '{args.login}'")
+        return 0
+    if args.command == "brand":
+        if args.action == "list":
+            for item in store.list_brand_changes():
+                state = "reserved" if item["reserved"] else "released"
+                print(f"{item['name']}\t{item['login'] or state}")
+            print(f"# built in: {len(BRANDS)} names")
+            return 0
+        if not re.fullmatch(SLUG_PATTERN, args.name):
+            return fail(f"not a short link name: {args.name}")
+        login = args.login.removeprefix("@") if args.action == "grant" else None
+        if not store.set_brand(args.name, args.action != "release", login):
+            return fail(f"no account named '{args.login}'. Invite them and have them sign in first")
         return 0
     if args.command == "blocklist":
         return run_blocklist(args, store)

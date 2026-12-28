@@ -10,6 +10,8 @@ class Settings:
     db_path: str = "pytn.db"
     admin_token: str | None = None
     abuse_contact: str | None = None
+    # Where to ask for a reserved brand name. The abuse contact if not set.
+    brand_contact: str | None = None
     # Markdown files to show at /privacy and /terms.
     privacy_file: str = ""
     terms_file: str = ""
@@ -79,6 +81,7 @@ class Settings:
             db_path=os.environ.get("PYTN_DB", cls.db_path),
             admin_token=os.environ.get("PYTN_ADMIN_TOKEN") or None,
             abuse_contact=os.environ.get("PYTN_ABUSE_CONTACT") or None,
+            brand_contact=os.environ.get("PYTN_BRAND_CONTACT") or None,
             privacy_file=os.environ.get("PYTN_PRIVACY_FILE", ""),
             terms_file=os.environ.get("PYTN_TERMS_FILE", ""),
             rate_redirects=int(os.environ.get("PYTN_RATE_REDIRECTS", cls.rate_redirects)),

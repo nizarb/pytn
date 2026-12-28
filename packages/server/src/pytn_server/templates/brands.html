@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Brand names - {{ site }}{% endblock %}
+{% block body %}
+<div class="document">
+<h1>Brand names</h1>
+<p class="lead">Short links such as <span class="mono">{{ site }}/openai</span> are kept for the brand’s owner, so nobody can use them to pretend to be someone else.</p>
+
+<h2>Is it your brand?</h2>
+<p>You can ask for the name.{% if contact %} Write to {% if "@" in contact and "/" not in contact %}<a href="mailto:{{ contact }}?subject=Brand%20name%20request">{{ contact }}</a>{% else %}{{ contact }}{% endif %}{% else %} Contact whoever runs this server{% endif %} with:</p>
+<ul>
+<li>the name you want</li>
+<li>your role at the company or project</li>
+<li>the {% if github and email %}GitHub username or email address{% elif github %}GitHub username{% else %}email address{% endif %} you’ll sign in with</li>
+</ul>
+<p>Write from an address at the brand’s own domain, or show us another way that you represent it. Once we’ve checked, the name is yours to create from your account.</p>
+<p>If your brand isn’t listed, or someone is already using its name, write to the same address.</p>
+
+<h2>Names we keep</h2>
+<p class="muted">Other spellings count too, such as capitals, hyphens, or a zero in place of an o. Being listed doesn’t mean a brand is connected with {{ site }}.</p>
+<details>
+<summary>Show all {{ names | length }} names</summary>
+<p class="mono names">{{ names | join(", ") }}</p>
+</details>
+</div>
+{% endblock %}

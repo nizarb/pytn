@@ -19,7 +19,7 @@ from .mail import Mailer
 from .packages import LABELS, PackageNotFound, PackageResolver, PyPIUnavailable, pypi_url
 from .pages import DOCS_CSP, Pages
 from .ratelimit import RateLimiter, client_key
-from .store import Conflict, QuotaExceeded, Store
+from .store import BrandReserved, Conflict, NotAllowed, Store
 from .validation import check_slug, check_url, host_of
 from .web import create_router
 
@@ -206,6 +206,10 @@ def create_app(
     def present(link: dict) -> dict:
         return {**link, "short_url": f"{settings.base_url}/{link['slug']}"}
 
+    def not_allowed(exc: NotAllowed) -> HTTPException:
+        where = f", see {settings.base_url}/brands" if isinstance(exc, BrandReserved) else ""
+        return HTTPException(403, f"{exc}{where}")
+
     @app.api_route(
         "/", methods=["GET", "HEAD"], response_class=HTMLResponse, include_in_schema=False
     )
@@ -223,8 +227,8 @@ def create_app(
             return present(store.create_link(valid_url(body.url), slug, who.account_id))
         except Conflict as exc:
             raise HTTPException(409, f"slug '{exc}' is already in use") from exc
-        except QuotaExceeded as exc:
-            raise HTTPException(403, str(exc)) from exc
+        except NotAllowed as exc:
+            raise not_allowed(exc) from exc
 
     @api.get("/links", response_model=list[Link])
     def list_links(
@@ -247,8 +251,8 @@ def create_app(
             link = store.put_link(valid_slug(slug), valid_url(body.url), who.account_id)
         except Conflict as exc:
             raise HTTPException(409, f"slug '{slug}' is already in use") from exc
-        except QuotaExceeded as exc:
-            raise HTTPException(403, str(exc)) from exc
+        except NotAllowed as exc:
+            raise not_allowed(exc) from exc
         return present(link)
 
     @api.delete("/links/{slug}", status_code=204)
@@ -278,11 +282,18 @@ def create_app(
             )
         except Conflict as exc:
             raise HTTPException(409, f"already in use outside '{body.source}': {exc}") from exc
-        except QuotaExceeded as exc:
-            raise HTTPException(403, str(exc)) from exc
+        except NotAllowed as exc:
+            raise not_allowed(exc) from exc
 
     app.include_router(api)
     if settings.accounts_enabled:
+
+        @app.api_route("/brands", methods=["GET", "HEAD"], include_in_schema=False)
+        def brands(request: Request) -> Response:
+            contact = settings.brand_contact or settings.abuse_contact
+            context = {"names": store.list_brands(), "contact": contact}
+            return pages.render(request, "brands.html", context)
+
         app.include_router(
             create_router(
                 settings,

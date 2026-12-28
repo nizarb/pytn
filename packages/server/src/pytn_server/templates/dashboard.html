@@ -6,7 +6,7 @@
 {% endblock %}
 {% block body %}
 <h1 class="title">Your links</h1>
-{% if error %}<p class="note error" role="alert">{{ error[0] | upper }}{{ error[1:] }}.</p>{% endif %}
+{% if error %}<p class="note error" role="alert">{{ error[0] | upper }}{{ error[1:] }}.{% if brand %} <a href="/brands">Is it your brand?</a>{% endif %}</p>{% endif %}
 {% if notice %}<p class="note" role="status">{{ notice }}</p>{% endif %}
 {% if created %}
 <p class="note" role="status">Your link is ready: <a class="mono" href="{{ base_url }}/{{ created }}">{{ site }}/{{ created }}</a>

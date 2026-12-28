@@ -25,6 +25,7 @@
 <a href="/api/docs">API docs</a>
 {% if has_privacy %}<a href="/privacy">Privacy</a>{% endif %}
 {% if has_terms %}<a href="/terms">Terms</a>{% endif %}
+{% if accounts %}<a href="/brands">Brand names</a>{% endif %}
 {% if abuse_contact %}<span>Report abuse: {% if "@" in abuse_contact and "/" not in abuse_contact %}<a href="mailto:{{ abuse_contact }}">{{ abuse_contact }}</a>{% else %}{{ abuse_contact }}{% endif %}</span>{% endif %}
 <span>Not affiliated with PyPI or the Python Software Foundation.</span>
 </footer>

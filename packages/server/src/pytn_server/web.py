@@ -28,7 +28,7 @@ from .billing import parse_event, verify_signature
 from .config import Settings
 from .mail import Mailer, clean_address
 from .pages import Pages
-from .store import EMAIL_LINK_MINUTES, SESSION_DAYS, Conflict, QuotaExceeded, Store
+from .store import EMAIL_LINK_MINUTES, SESSION_DAYS, BrandReserved, Conflict, NotAllowed, Store
 from .validation import check_slug
 
 log = logging.getLogger("uvicorn.error")
@@ -287,8 +287,9 @@ def create_router(
             link = store.create_link(url, check_slug(slug) if slug else None, account["id"])
         except Conflict:
             return dashboard(request, account, 409, error=f"'{slug}' is already in use", **form)
-        except (ValueError, QuotaExceeded) as exc:
-            return dashboard(request, account, 422, error=str(exc), **form)
+        except (ValueError, NotAllowed) as exc:
+            brand = isinstance(exc, BrandReserved)
+            return dashboard(request, account, 422, error=str(exc), brand=brand, **form)
         return RedirectResponse(f"/app?created={link['slug']}", status_code=303, headers=HEADERS)
 
     @pages.post("/links/update")
@@ -303,7 +304,7 @@ def create_router(
             return dashboard(request, account, 404, error="that link no longer exists")
         try:
             store.put_link(slug, check_destination(url.strip()), account["id"])
-        except (ValueError, Conflict, QuotaExceeded) as exc:
+        except (ValueError, Conflict, NotAllowed) as exc:
             return dashboard(request, account, 422, error=str(exc))
         return dashboard(request, account, notice=f"{site.site}/{slug} has a new destination.")
 
@@ -330,7 +331,7 @@ def create_router(
             token = store.create_token(name.strip(), scope, account["id"])
         except Conflict:
             return dashboard(request, account, 409, error="you already have a token with that name")
-        except QuotaExceeded as exc:
+        except NotAllowed as exc:
             return dashboard(request, account, 422, error=str(exc))
         return dashboard(request, account, new_token=token)
 

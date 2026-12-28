@@ -187,3 +187,4 @@ meter { width: min(100%, 22rem); height: .8rem; display: block; margin: .25rem 0
   button, .button, .targets span { transition: background-color .12s, border-color .12s; }
 }
 .door noscript a { color: #fff; }
+.names { margin-top: .75rem; overflow-wrap: anywhere; }

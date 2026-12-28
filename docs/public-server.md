@@ -71,6 +71,24 @@ pytn-server account suspend USERNAME_OR_EMAIL
 Suspending an account also stops its links. Links made with operator tokens belong to the operator,
 not to an account.
 
+## Brand names
+
+Accounts can't create short links named after well-known brands, such as `openai` or `git-hub`. People see
+the list and how to ask for a name at `/brands`. Requests go to `PYTN_BRAND_CONTACT`, or to
+`PYTN_ABUSE_CONTACT` if that isn't set.
+
+Check that whoever asks represents the brand. Then invite them, have them sign in, and give them the name:
+
+```bash
+pytn-server brand grant openai USERNAME_OR_EMAIL
+pytn-server brand reserve acme    # keep another name, or take back a grant
+pytn-server brand release medium  # let anyone use a name
+pytn-server brand list
+```
+
+These rules apply only to new links. Links that already exist keep working, so use `link disable` to stop one.
+Operator tokens can use any name. The built-in names are in `packages/server/src/pytn_server/brands.txt`.
+
 ## Billing
 
 Off by default, and needs accounts. Payments go through [Paddle](https://www.paddle.com). Test in

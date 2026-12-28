@@ -2,6 +2,10 @@
 
 `pytn-cli` and `pytn-server` are released together, with the same version number.
 
+## Unreleased
+
+- Well-known brand names are kept for their owners, who can ask for them at `/brands`
+
 ## 0.1.0 (2026-12-28)
 
 First release.

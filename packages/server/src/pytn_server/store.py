@@ -8,6 +8,7 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 
 from .billing import SubscriptionEvent
+from .brands import BRANDS, brand_key
 from .plans import FREE, PRO, Plan
 
 # No 0/O or 1/l/I, so slugs survive being read aloud or copied by hand.
@@ -112,6 +113,15 @@ MIGRATIONS: list[list[str]] = [
             expires_at TEXT NOT NULL
         )""",
     ],
+    # Changes to the built-in list of brand names. A name with an account belongs to its owner.
+    [
+        """CREATE TABLE brand_names (
+            key TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            reserved INTEGER NOT NULL,
+            account_id INTEGER
+        )"""
+    ],
 ]
 
 
@@ -119,8 +129,21 @@ class Conflict(Exception):
     """Something else already uses this name, or depends on it."""
 
 
-class QuotaExceeded(Exception):
+class NotAllowed(Exception):
+    """This account can't do that. The message says why."""
+
+
+class QuotaExceeded(NotAllowed):
     """The account's plan doesn't allow any more of these."""
+
+
+class BrandReserved(NotAllowed):
+    """The slug is a brand name that this account doesn't own."""
+
+    def __init__(self, slugs: list[str]) -> None:
+        names = ", ".join(f"'{slug}'" for slug in slugs)
+        verb = "is" if len(slugs) == 1 else "are"
+        super().__init__(f"{names} {verb} reserved for the brand's owner")
 
 
 def _now() -> str:
@@ -179,6 +202,22 @@ class Store:
         if used - removing + adding > limit:
             raise QuotaExceeded(f"your plan allows {limit} links")
 
+    @staticmethod
+    def _check_brands(db: sqlite3.Connection, account_id: int | None, slugs: list[str]) -> None:
+        """Check slugs that are about to be created. Links that already exist stay usable."""
+        if account_id is None:
+            return
+        refused = []
+        for slug in slugs:
+            key = brand_key(slug)
+            row = db.execute(
+                "SELECT reserved, account_id FROM brand_names WHERE key = ?", (key,)
+            ).fetchone()
+            if row["reserved"] and row["account_id"] != account_id if row else key in BRANDS:
+                refused.append(slug)
+        if refused:
+            raise BrandReserved(refused)
+
     def create_link(
         self, url: str, slug: str | None = None, account_id: int | None = None
     ) -> dict:
@@ -187,12 +226,17 @@ class Store:
             try:
                 with self._connect(write=True) as db:
                     self._check_link_quota(db, account_id)
+                    self._check_brands(db, account_id, [candidate])
                     db.execute(
                         "INSERT INTO links (slug, url, created_at, account_id) "
                         "VALUES (?, ?, ?, ?)",
                         (candidate, url, _now(), account_id),
                     )
             except sqlite3.IntegrityError:
+                continue
+            except BrandReserved:
+                if slug:
+                    raise
                 continue
             link = self.get_link(candidate)
             assert link is not None
@@ -205,6 +249,7 @@ class Store:
             row = db.execute("SELECT account_id FROM links WHERE slug = ?", (slug,)).fetchone()
             if row is None:
                 self._check_link_quota(db, account_id)
+                self._check_brands(db, account_id, [slug])
             elif row["account_id"] != account_id:
                 raise Conflict(slug)
             row = db.execute(
@@ -376,6 +421,7 @@ class Store:
                     result["unchanged" if row["url"] == url else "updated"].append(slug)
             if conflicts:
                 raise Conflict(", ".join(sorted(conflicts)))
+            self._check_brands(db, account_id, result["created"])
             managed = db.execute(
                 "SELECT slug, disabled FROM links WHERE account_id IS ? AND source = ?",
                 (account_id, source),
@@ -576,9 +622,52 @@ class Store:
                 "(SELECT email FROM accounts WHERE id = ?)",
                 (account_id,),
             )
+            # Brand names stay reserved, but for nobody in particular.
+            db.execute(
+                "UPDATE brand_names SET account_id = NULL WHERE account_id = ?", (account_id,)
+            )
             for table in ("links", "tokens", "sessions", "subscriptions"):
                 db.execute(f"DELETE FROM {table} WHERE account_id = ?", (account_id,))
             db.execute("DELETE FROM accounts WHERE id = ?", (account_id,))
+
+    def set_brand(self, name: str, reserved: bool, login: str | None = None) -> bool:
+        """Reserve a name, for one account if given, or let anyone use it.
+
+        Returns False if there isn't exactly one account with that login.
+        """
+        with self._connect(write=True) as db:
+            account_id = None
+            if login is not None:
+                rows = db.execute(
+                    "SELECT id FROM accounts WHERE lower(login) = lower(?)", (login,)
+                ).fetchall()
+                if len(rows) != 1:
+                    return False
+                account_id = rows[0]["id"]
+            key = brand_key(name)
+            db.execute(
+                "INSERT OR REPLACE INTO brand_names VALUES (?, ?, ?, ?)",
+                (key, BRANDS.get(key, name.lower()), reserved, account_id),
+            )
+        return True
+
+    def list_brand_changes(self) -> list[dict]:
+        with self._connect() as db:
+            rows = db.execute(
+                "SELECT key, name, reserved, login FROM brand_names "
+                "LEFT JOIN accounts ON accounts.id = account_id ORDER BY name"
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def list_brands(self) -> list[str]:
+        """Every reserved name, whether or not its owner has it."""
+        names = dict(BRANDS)
+        for row in self.list_brand_changes():
+            if row["reserved"]:
+                names[row["key"]] = row["name"]
+            else:
+                names.pop(row["key"], None)
+        return sorted(names.values())
 
     def create_session(self, account_id: int) -> str:
         session = secrets.token_urlsafe(32)
