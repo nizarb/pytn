@@ -2,9 +2,11 @@
 
 `pytn-cli` and `pytn-server` are released together, with the same version number.
 
-## Unreleased
+## 0.1.1 (2026-12-28)
 
-- Well-known brand names are kept for their owners, who can ask for them at `/brands`
+- About 3,000 well-known brand names are kept for their owners, who can ask for them at `/brands`
+- `pytn-server brand` gives a name to its owner, or reserves or releases one
+- `/brands` is now a page, so it can no longer be a short link
 
 ## 0.1.0 (2026-12-28)
 
