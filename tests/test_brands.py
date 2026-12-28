@@ -21,7 +21,7 @@ def cli(settings, monkeypatch):  # noqa: F811
 
 
 def test_every_built_in_name_could_be_a_link():
-    assert len(BRANDS) > 200
+    assert len(BRANDS) > 2500
     for name in BRANDS.values():
         assert check_slug(name) == name
 
@@ -44,7 +44,7 @@ def test_accounts_cannot_take_brand_names(app, alice, slug):  # noqa: F811
 
 def test_similar_names_are_fine(app, alice):  # noqa: F811
     api = token_client(app, alice)
-    for slug in ("openai-talk", "my-github", "docs", "source"):
+    for slug in ("openai-talk", "my-github", "docs", "json", "make", "poetry"):
         assert api.post("/api/links", json={"url": URL, "slug": slug}).status_code == 201
 
 

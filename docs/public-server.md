@@ -87,7 +87,8 @@ pytn-server brand list
 ```
 
 These rules apply only to new links. Links that already exist keep working, so use `link disable` to stop one.
-Operator tokens can use any name. The built-in names are in `packages/server/src/pytn_server/brands.txt`.
+Operator tokens can use any name. The built-in names are in `packages/server/src/pytn_server/brands.txt`. Many come from
+[Simple Icons](https://simpleicons.org), leaving out ordinary words.
 
 ## Billing
 
