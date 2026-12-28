@@ -5,7 +5,7 @@ packages. Use it at [py.tn](https://py.tn) or run it on your own domain.
 
 py.tn is the product. Its Python packages are named `pytn-cli` (CLI and client) and `pytn-server`.
 
-> Early development. The packages aren't on PyPI yet.
+> Early development, so expect changes between versions.
 
 ## Package links
 
@@ -56,7 +56,7 @@ reverse proxy and read [Running a public server](docs/public-server.md).
 Install the `pytn-cli` package:
 
 ```bash
-pip install "pytn-cli[sync] @ git+https://github.com/nizarb/pytn#subdirectory=packages/client"
+pip install "pytn-cli[sync]"
 ```
 
 ```bash
